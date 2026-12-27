@@ -119,3 +119,14 @@ fn geometry_has_vector_output_only_when_present() {
     assert!(r.svg(&source(), &doc, 0.0).unwrap().contains("<svg"));
     assert!(render(&doc) != source());
 }
+
+#[test]
+fn subject_masks_run_the_bundled_model() {
+    let mut layer = Layer::new(Kind::Adjust(Tone::default()));
+    layer.mask = mask(Combine::Add, Shape::Subject);
+    let doc = Document { layers: vec![layer] };
+    let mut r = cpu();
+    let out = r.render(&source(), 1, &doc, Frame::default(), Some(0));
+    assert_eq!(r.warning, None);
+    assert_eq!(out.mask.map(|m| m.len()), Some(320 * 240));
+}

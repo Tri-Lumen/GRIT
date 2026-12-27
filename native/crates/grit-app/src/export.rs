@@ -1,6 +1,6 @@
 //! Clip export: a still (animated by motion and audio) or a video, rendered frame by frame.
 
-use crate::pipeline::{Job, Renderer};
+use grit_doc::{Document, Frame, Renderer};
 use grit_geom::AudioLevels;
 use grit_media::{fit, AudioAnalysis, AudioTrack, Encoder, FitMode, FrameReader, Mp4Options, OutputPreset, ReadOptions, Resample};
 use grit_types::Image;
@@ -27,7 +27,7 @@ pub fn levels(analysis: &AudioAnalysis, t: f32) -> AudioLevels {
 
 pub struct Clip {
     pub input: Input,
-    pub job: Job,
+    pub doc: Document,
     pub audio: Option<Audio>,
     pub preset: Option<OutputPreset>,
     pub fps: f64,
@@ -66,16 +66,15 @@ pub fn run(clip: &Clip, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> R
             _ => break,
         };
         let t = (n as f64 / clip.fps) as f32;
-        let mut job = clip.job.clone();
-        job.core.frame = Some(n as u32);
         let audio = clip.audio.as_ref().map_or_else(Default::default, |a| levels(&a.analysis, t));
         let source_id = if reader.is_some() { n + 1 } else { 1 };
-        let mut out = renderer.render(src, source_id, &job, t, audio);
+        let frame_info = Frame { time: t, audio, number: Some(n as u32) };
+        let mut out = renderer.render(src, source_id, &clip.doc, frame_info, None).image;
         if let Some(p) = clip.preset {
             let (w, h) = p.size();
             let mode = FitMode::Contain { background: [0, 0, 0, 255] };
             // dithered cells must never be smoothed
-            let resample = if job.dither { Resample::Nearest } else { Resample::Smooth };
+            let resample = if clip.doc.has_cells() { Resample::Nearest } else { Resample::Smooth };
             out = fit(&out, w, h, mode, resample);
         }
         if encoder.is_none() {
@@ -106,7 +105,7 @@ mod tests {
         let first = dir.join("a.mp4");
         let mut clip = Clip {
             input: Input::Still(Arc::new(crate::source::test_card())),
-            job: Job::default(),
+            doc: Document::default(),
             audio: None,
             preset: Some(OutputPreset::Square),
             fps: 10.0,

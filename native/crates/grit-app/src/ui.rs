@@ -1,13 +1,19 @@
-//! The window: controls on the left, preview on the right, rendering on a worker thread.
+//! The window: presets, history and layers around the picture, with rendering
+//! on a worker thread.
 
 use crate::export::{self, Audio, Clip, Input};
-use crate::pipeline::{Job, Renderer};
-use crate::source;
-use egui::{Color32, ComboBox, Slider, TextureOptions, Ui};
-use grit_core::{Effect, Settings};
-use grit_fx::{CurtainDirection, MemoryProgram, PortraitTreatment, SourceTreatment, PALETTES};
-use grit_geom::{AudioLevels, GridKind, LayerStyle, LinkMode, MotionMode, NodeShape, StudioMode};
+use crate::onboarding::Onboarding;
+use crate::panels::{self, Brush};
+use crate::prefs::Prefs;
+use crate::theme::{self, color};
+use crate::widgets::{self, choose, section, slider, toggle};
+use crate::{canvas, source};
+use egui::{Color32, Key, TextureHandle, TextureOptions, Ui};
+use grit_ascii::{Config, ExportSettings, Look, ViewMode};
+use grit_doc::{Combine, Document, Frame as RenderFrame, Kind, Layer, Part, Renderer, Shape};
 use grit_media::{AudioAnalysis, FrameReader, OutputPreset, ReadOptions};
+use grit_theme::{Morph, Style, Tokens};
+use grit_tone::Histogram;
 use grit_types::{BlendMode, Image};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,33 +21,38 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Command-line choices. They override saved preferences without saving them.
+#[derive(Default)]
+pub struct Options {
+    pub open: Option<PathBuf>,
+    pub style: Option<Style>,
+    pub dark: Option<bool>,
+    pub onboarding: bool,
+    pub demo: bool,
+    pub screenshot: Option<PathBuf>,
+}
+
 struct Request {
     src: Arc<Image>,
     source_id: u64,
-    job: Job,
+    doc: Document,
     time: f32,
-    audio: AudioLevels,
+    audio: grit_geom::AudioLevels,
+    show_mask: Option<usize>,
+    use_gpu: bool,
 }
 
-/// Results from the loading and export threads.
-enum Event {
-    Audio(PathBuf, Result<AudioAnalysis, String>),
-    Progress(u64),
-    Exported(Result<String, String>),
-}
-
-struct Exporting {
-    cancel: Arc<AtomicBool>,
-    frames: u64,
-}
-
-struct Frame {
+struct Rendered {
     image: Image,
+    /// The image with the mask tinted, when one is being shown.
+    tinted: Option<Image>,
+    histogram: Histogram,
     took: Duration,
     used_gpu: bool,
+    warning: Option<String>,
 }
 
-fn spawn_worker(ctx: egui::Context) -> (Sender<Request>, Receiver<Frame>) {
+fn spawn_worker(ctx: egui::Context) -> (Sender<Request>, Receiver<Rendered>) {
     let (tx, rx) = channel::<Request>();
     let (out_tx, out_rx) = channel();
     std::thread::spawn(move || {
@@ -52,8 +63,28 @@ fn spawn_worker(ctx: egui::Context) -> (Sender<Request>, Receiver<Frame>) {
                 req = newer;
             }
             let start = Instant::now();
-            let image = renderer.render(&req.src, req.source_id, &req.job, req.time, req.audio);
-            if out_tx.send(Frame { image, took: start.elapsed(), used_gpu: renderer.used_gpu }).is_err() {
+            renderer.use_gpu = req.use_gpu;
+            let frame = RenderFrame { time: req.time, audio: req.audio, number: None };
+            let out = renderer.render(&req.src, req.source_id, &req.doc, frame, req.show_mask);
+            let tinted = out.mask.map(|mask| {
+                let mut img = out.image.clone();
+                for (p, m) in img.data.as_chunks_mut::<4>().0.iter_mut().zip(mask) {
+                    let a = m * 0.55;
+                    for (c, red) in p.iter_mut().zip([255.0, 40.0, 40.0]) {
+                        *c = (f32::from(*c) * (1.0 - a) + red * a) as u8;
+                    }
+                }
+                img
+            });
+            let done = Rendered {
+                histogram: Histogram::of(&out.image),
+                image: out.image,
+                tinted,
+                took: start.elapsed(),
+                used_gpu: renderer.used_gpu,
+                warning: renderer.warning.clone(),
+            };
+            if out_tx.send(done).is_err() {
                 break;
             }
             ctx.request_repaint();
@@ -62,23 +93,124 @@ fn spawn_worker(ctx: egui::Context) -> (Sender<Request>, Receiver<Frame>) {
     (tx, out_rx)
 }
 
+/// Follows the operating system's light/dark and accent settings.
+fn watch_system(ctx: egui::Context) -> Receiver<grit_system::System> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let mut last = None;
+        loop {
+            let now = grit_system::read();
+            if last != Some(now) {
+                if tx.send(now).is_err() {
+                    break;
+                }
+                ctx.request_repaint();
+                last = Some(now);
+            }
+            std::thread::sleep(Duration::from_secs(4));
+        }
+    });
+    rx
+}
+
+/// Results from the loading, saving and export threads.
+enum Event {
+    Audio(PathBuf, Result<AudioAnalysis, String>),
+    Progress(u64),
+    Exported(Result<String, String>),
+    Saved(Result<String, String>),
+}
+
+struct Exporting {
+    cancel: Arc<AtomicBool>,
+    frames: u64,
+}
+
+struct Item {
+    /// `None` is the test card.
+    path: Option<PathBuf>,
+    thumb: TextureHandle,
+}
+
+struct History {
+    entries: Vec<(String, Document)>,
+    at: usize,
+    changed: Option<Instant>,
+}
+
+impl History {
+    fn new(doc: &Document) -> Self {
+        Self { entries: vec![("Start".into(), doc.clone())], at: 0, changed: None }
+    }
+
+    fn push(&mut self, label: String, doc: &Document) {
+        if self.entries[self.at].1 == *doc {
+            return;
+        }
+        self.entries.truncate(self.at + 1);
+        self.entries.push((label, doc.clone()));
+        if self.entries.len() > 60 {
+            self.entries.remove(0);
+        }
+        self.at = self.entries.len() - 1;
+    }
+
+    /// A short description of what differs from the current entry.
+    fn describe(&self, doc: &Document) -> String {
+        let old = &self.entries[self.at].1;
+        if doc.layers.len() > old.layers.len() {
+            return "Add layer".into();
+        }
+        if doc.layers.len() < old.layers.len() {
+            return "Remove layer".into();
+        }
+        match doc.layers.iter().zip(&old.layers).find(|(a, b)| a != b) {
+            Some((a, b)) if a.mask != b.mask => format!("{}: mask", a.name),
+            Some((a, _)) => a.name.clone(),
+            None => "Edit".into(),
+        }
+    }
+}
+
 pub struct App {
-    job: Job,
+    prefs: Prefs,
+    /// False for command-line runs, which must not overwrite saved choices.
+    persist: bool,
+    system: grit_system::System,
+    system_rx: Receiver<grit_system::System>,
+    morph: Morph,
+    fonts_for: Option<Style>,
+    onboarding: Option<Onboarding>,
+
+    doc: Document,
+    selected: usize,
+    mask_part: Option<usize>,
+    brush: Brush,
+    show_mask: bool,
+    history: History,
+
     src: Arc<Image>,
     source_id: u64,
+    items: Vec<Item>,
+    current: usize,
+
     time: f32,
     playing: bool,
     last_tick: Instant,
+    compare: bool,
+
     tx: Sender<Request>,
-    rx: Receiver<Frame>,
+    rx: Receiver<Rendered>,
     busy: bool,
-    sent: Option<(u64, Job, f32)>,
-    shown: Option<Image>,
-    texture: Option<egui::TextureHandle>,
+    sent: Option<(u64, Document, f32, Option<usize>, bool)>,
+    histogram: Option<Histogram>,
+    output_size: (u32, u32),
+    texture: Option<TextureHandle>,
+    source_texture: Option<(u64, TextureHandle)>,
     took: Duration,
     used_gpu: bool,
     status: String,
-    /// Set when the source is a video; `src` is then the frame at `video_at`.
+
     video: Option<PathBuf>,
     video_at: f64,
     video_len: f64,
@@ -86,17 +218,21 @@ pub struct App {
     preset: Option<OutputPreset>,
     fps: f64,
     seconds: f64,
+    jpeg_quality: u8,
     events: (Sender<Event>, Receiver<Event>),
     exporting: Option<Exporting>,
+
+    screenshot: Option<PathBuf>,
+    frames: u32,
+    shot: (Sender<Arc<egui::ColorImage>>, Receiver<Arc<egui::ColorImage>>),
 }
 
-fn is_video(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["mp4", "mov", "webm"].iter().any(|v| e.eq_ignore_ascii_case(v)))
+fn has_ext(path: &Path, exts: &[&str]) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.iter().any(|v| e.eq_ignore_ascii_case(v)))
 }
 
-fn is_audio(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["mp3", "wav", "m4a"].iter().any(|v| e.eq_ignore_ascii_case(v)))
-}
+const VIDEO: [&str; 3] = ["mp4", "mov", "webm"];
+const AUDIO: [&str; 3] = ["mp3", "wav", "m4a"];
 
 fn video_frame(path: &Path, at: f64) -> Result<(Image, f64), String> {
     let mut r = FrameReader::open(path, ReadOptions { max_size: Some((1920, 1920)), fps: None, start: at }).map_err(|e| e.to_string())?;
@@ -105,25 +241,88 @@ fn video_frame(path: &Path, at: f64) -> Result<(Image, f64), String> {
     Ok((frame, len))
 }
 
+fn texture(ctx: &egui::Context, name: &str, img: &Image) -> TextureHandle {
+    // graphics cards limit texture size, so very large renders are shown reduced
+    let max = ctx.input(|i| i.max_texture_side).min(8192) as u32;
+    let longest = img.width.max(img.height);
+    let reduced = (longest > max).then(|| {
+        let k = f64::from(max) / f64::from(longest);
+        grit_core::resize(img, (f64::from(img.width) * k) as u32, (f64::from(img.height) * k) as u32)
+    });
+    let img = reduced.as_ref().unwrap_or(img);
+    let pixels = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.data);
+    ctx.load_texture(name, pixels, TextureOptions::NEAREST)
+}
+
+fn thumbnail(ctx: &egui::Context, img: &Image) -> TextureHandle {
+    let k = 120.0 / f64::from(img.width.max(img.height).max(1));
+    let small = grit_core::resize(img, ((f64::from(img.width) * k) as u32).max(1), ((f64::from(img.height) * k) as u32).max(1));
+    texture(ctx, "thumb", &small)
+}
+
+/// A document that shows the layers and masks at work, for screenshots.
+fn demo_document() -> Document {
+    let mut doc = Document::default();
+    let mut geometry = Layer::new(Kind::Geometry(Default::default()));
+    if let Kind::Geometry(g) = &mut geometry.kind {
+        g.nodes.style.color = [255, 190, 40, 255];
+        g.links.style.color = [255, 190, 40, 255];
+        g.nodes.max_size = 26.0;
+        g.nodes.stroke = 2.0;
+        g.links.weight = 2.0;
+        g.anchors.style.enabled = true;
+        g.anchors.style.color = [255, 190, 40, 255];
+    }
+    geometry.mask.parts.push(Part { combine: Combine::Add, shape: Shape::Radial { center: [0.37, 0.47], radius: 0.34, feather: 0.4 } });
+    doc.layers.push(geometry);
+    doc
+}
+
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>) -> Self {
-        let (tx, rx) = spawn_worker(cc.egui_ctx.clone());
+    pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        let persist = options.style.is_none() && options.screenshot.is_none() && !options.onboarding;
+        let mut prefs = Prefs::load();
+        prefs.style = options.style.unwrap_or(prefs.style);
+        prefs.dark = options.dark.or(prefs.dark);
+        let first_run = options.onboarding || (!prefs.onboarded && persist);
+        let (tx, rx) = spawn_worker(ctx.clone());
+        let card = source::test_card();
+        let items = vec![Item { path: None, thumb: thumbnail(&ctx, &card) }];
+        let doc = if options.demo { demo_document() } else { Document::default() };
+        let tokens = grit_theme::tokens(prefs.style, prefs.dark.unwrap_or(true), [0, 120, 212]);
         let mut app = Self {
-            job: Job::default(),
-            src: Arc::new(source::test_card()),
+            persist,
+            system: Default::default(),
+            system_rx: watch_system(ctx.clone()),
+            morph: Morph::new(tokens),
+            fonts_for: None,
+            onboarding: first_run.then(|| Onboarding::new(0)),
+            selected: doc.layers.len() - 1,
+            mask_part: options.demo.then_some(0),
+            brush: Brush::default(),
+            show_mask: false,
+            history: History::new(&doc),
+            doc,
+            src: Arc::new(card),
             source_id: 1,
+            items,
+            current: 0,
             time: 0.0,
             playing: false,
             last_tick: Instant::now(),
+            compare: false,
             tx,
             rx,
             busy: false,
             sent: None,
-            shown: None,
+            histogram: None,
+            output_size: (0, 0),
             texture: None,
+            source_texture: None,
             took: Duration::ZERO,
             used_gpu: false,
-            status: "Test card loaded. Drop an image, video or audio file.".into(),
+            status: "Drop images, video or audio onto the window.".into(),
             video: None,
             video_at: 0.0,
             video_len: 0.0,
@@ -131,11 +330,16 @@ impl App {
             preset: None,
             fps: 30.0,
             seconds: 5.0,
+            jpeg_quality: 90,
             events: channel(),
             exporting: None,
+            screenshot: options.screenshot,
+            frames: 0,
+            shot: channel(),
+            prefs,
         };
-        if let Some(p) = open {
-            app.open(&p);
+        if let Some(p) = options.open {
+            app.open(&ctx, &p);
         }
         app
     }
@@ -145,24 +349,41 @@ impl App {
         self.source_id += 1;
     }
 
-    fn open(&mut self, path: &Path) {
-        if is_audio(path) {
+    fn load_item(&mut self, path: Option<&Path>) -> Result<(), String> {
+        let (img, len) = match path {
+            None => (source::test_card(), None),
+            Some(p) if has_ext(p, &VIDEO) => video_frame(p, 0.0).map(|(img, len)| (img, Some(len)))?,
+            Some(p) => (source::load(p)?, None),
+        };
+        self.status = format!("{} · {}×{}", path.map_or("Test card".into(), |p| p.display().to_string()), img.width, img.height);
+        self.video = len.and(path.map(Path::to_path_buf));
+        self.video_len = len.unwrap_or(0.0);
+        self.video_at = 0.0;
+        self.set_source(img);
+        Ok(())
+    }
+
+    fn open(&mut self, ctx: &egui::Context, path: &Path) {
+        if has_ext(path, &AUDIO) {
             return self.open_audio(path.to_owned());
         }
-        let loaded = if is_video(path) {
-            video_frame(path, 0.0).map(|(img, len)| (img, Some(len)))
-        } else {
-            source::load(path).map(|img| (img, None))
-        };
-        match loaded {
-            Ok((img, len)) => {
-                self.status = format!("{} ({}×{})", path.display(), img.width, img.height);
-                self.video = len.map(|_| path.to_owned());
-                self.video_len = len.unwrap_or(0.0);
-                self.video_at = 0.0;
-                self.set_source(img);
+        match self.load_item(Some(path)) {
+            Ok(()) => {
+                let found = self.items.iter().position(|i| i.path.as_deref() == Some(path));
+                self.current = found.unwrap_or_else(|| {
+                    self.items.push(Item { path: Some(path.to_owned()), thumb: thumbnail(ctx, &self.src) });
+                    self.items.len() - 1
+                });
             }
             Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
+        }
+    }
+
+    fn open_dialog(&mut self, ctx: &egui::Context) {
+        let mut types: Vec<&str> = grit_input::extensions().to_vec();
+        types.extend(VIDEO);
+        for p in rfd::FileDialog::new().add_filter("Images and video", &types).pick_files().unwrap_or_default() {
+            self.open(ctx, &p);
         }
     }
 
@@ -175,6 +396,62 @@ impl App {
         });
     }
 
+    /// Renders and saves off the UI thread, so the file always matches the settings.
+    fn save_still(&mut self, ext: &str) {
+        let Some(path) = rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("grit.{ext}")).save_file() else { return };
+        let (src, doc, time, gpu) = (self.src.clone(), self.doc.clone(), self.time, self.prefs.use_gpu);
+        let quality = self.jpeg_quality;
+        let tx = self.events.0.clone();
+        std::thread::spawn(move || {
+            let mut r = Renderer::default();
+            r.use_gpu = gpu;
+            let result = match path.extension().and_then(|e| e.to_str()) {
+                Some("svg") => r.svg(&src, &doc, time).ok_or("there is no geometry layer to export".into()).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
+                Some(kind @ ("txt" | "html")) => ascii_text(&src, &doc, kind).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
+                _ => {
+                    let image = r.render(&src, 1, &doc, RenderFrame { time, ..Default::default() }, None).image;
+                    grit_input::save(&path, &image, &grit_input::SaveOptions { jpeg_quality: quality })
+                }
+            };
+            let _ = tx.send(Event::Saved(result.map(|()| format!("Saved {}", path.display()))));
+        });
+    }
+
+    fn batch(&mut self) {
+        let paths: Vec<PathBuf> = self.items.iter().filter_map(|i| i.path.clone()).filter(|p| !has_ext(p, &VIDEO)).collect();
+        if paths.is_empty() {
+            self.status = "Open the images to batch first.".into();
+            return;
+        }
+        let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        let (doc, gpu) = (self.doc.clone(), self.prefs.use_gpu);
+        let tx = self.events.0.clone();
+        self.status = format!("Exporting {} images…", paths.len());
+        std::thread::spawn(move || {
+            let mut r = Renderer::default();
+            r.use_gpu = gpu;
+            let mut failed = Vec::new();
+            for (n, path) in paths.iter().enumerate() {
+                let stem = path.file_stem().map_or_else(|| "image".into(), |s| s.to_string_lossy().into_owned());
+                let out = folder.join(format!("{:03}-{stem}-grit.png", n + 1));
+                let done = source::load(path).and_then(|img| {
+                    let image = r.render(&img, n as u64 + 1, &doc, Default::default(), None).image;
+                    grit_input::save_png(&out, &image)
+                });
+                if let Err(e) = done {
+                    failed.push(format!("{stem}: {e}"));
+                }
+            }
+            let ok = paths.len() - failed.len();
+            let result = if failed.is_empty() {
+                Ok(format!("Saved {ok} images to {}", folder.display()))
+            } else {
+                Err(format!("saved {ok}, failed {}", failed.join("; ")))
+            };
+            let _ = tx.send(Event::Saved(result));
+        });
+    }
+
     fn export_clip(&mut self, ext: &str) {
         let Some(out) = rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("grit.{ext}")).save_file() else { return };
         let clip = Clip {
@@ -182,7 +459,7 @@ impl App {
                 Some(p) => Input::Video(p.clone()),
                 None => Input::Still(self.src.clone()),
             },
-            job: self.job.clone(),
+            doc: self.doc.clone(),
             audio: self.audio.as_ref().map(|(p, a)| Audio { path: p.clone(), analysis: a.clone() }),
             preset: self.preset,
             fps: self.fps,
@@ -221,297 +498,434 @@ impl App {
                     self.exporting = None;
                     self.status = r.unwrap_or_else(|e| format!("Export failed: {e}"));
                 }
+                Event::Saved(r) => self.status = r.unwrap_or_else(|e| format!("Save failed: {e}")),
             }
         }
     }
 
-    fn clip_controls(&mut self, ui: &mut Ui) {
-        if let Some(path) = self.video.clone() {
-            let r = ui.add(Slider::new(&mut self.video_at, 0.0..=self.video_len.max(0.0)).text("Video position"));
-            if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                match video_frame(&path, self.video_at) {
-                    Ok((img, _)) => self.set_source(img),
-                    Err(e) => self.status = e,
-                }
-            }
+    fn undo(&mut self, forward: bool) {
+        // keep an edit that has not settled yet
+        let label = self.history.describe(&self.doc);
+        self.history.push(label, &self.doc);
+        self.history.changed = None;
+        let at = if forward { (self.history.at + 1).min(self.history.entries.len() - 1) } else { self.history.at.saturating_sub(1) };
+        self.go_to(at);
+    }
+
+    fn go_to(&mut self, at: usize) {
+        self.history.at = at;
+        self.doc = self.history.entries[at].1.clone();
+        self.selected = self.selected.min(self.doc.layers.len().saturating_sub(1));
+        let parts = self.doc.layers.get(self.selected).map_or(0, |l| l.mask.parts.len());
+        self.mask_part = self.mask_part.filter(|&i| i < parts);
+    }
+
+    fn record_history(&mut self, ctx: &egui::Context) {
+        if self.history.entries[self.history.at].1 == self.doc {
+            self.history.changed = None;
+            return;
         }
-        ui.horizontal(|ui| {
-            if ui.button("Audio…").clicked() {
-                if let Some(p) = rfd::FileDialog::new().add_filter("Audio", &["mp3", "wav", "m4a"]).pick_file() {
-                    self.open_audio(p);
-                }
-            }
-            if self.audio.is_some() && ui.button("Remove audio").clicked() {
-                self.audio = None;
-                self.sent = None;
-            }
-        });
-        let label = self.preset.map_or("Source size", |p| p.label());
-        ComboBox::from_label("Format").selected_text(label).show_ui(ui, |ui| {
-            ui.selectable_value(&mut self.preset, None, "Source size");
-            for p in OutputPreset::ALL {
-                ui.selectable_value(&mut self.preset, Some(p), p.label());
-            }
-        });
-        ui.add(Slider::new(&mut self.fps, 10.0..=60.0).integer().text("Frames per second"));
-        if self.video.is_none() {
-            ui.add(Slider::new(&mut self.seconds, 1.0..=30.0).text("Seconds"));
-        }
-        if let Some(x) = &self.exporting {
-            ui.label(format!("Exporting: {} frames", x.frames));
-            if ui.button("Cancel").clicked() {
-                x.cancel.store(true, Ordering::Relaxed);
-            }
+        let dragging = ctx.input(|i| i.pointer.any_down());
+        let since = *self.history.changed.get_or_insert_with(Instant::now);
+        if !dragging && since.elapsed() > Duration::from_millis(500) {
+            let label = self.history.describe(&self.doc);
+            self.history.push(label, &self.doc);
+            self.history.changed = None;
         } else {
-            ui.horizontal(|ui| {
-                if ui.button("Export MP4").clicked() {
-                    self.export_clip("mp4");
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    /// A preset replaces the first dither or ASCII layer and keeps its mask.
+    fn apply_look(&mut self, look: &Look) {
+        let base = self.doc.layers.iter().position(|l| matches!(l.kind, Kind::Dither(_) | Kind::Ascii(..)));
+        let mut config = Config { mode: ViewMode::Dither, settings: Default::default(), ascii: Default::default(), export: ExportSettings::default() };
+        match base.map(|i| &self.doc.layers[i].kind) {
+            Some(Kind::Dither(s)) => config.settings = s.clone(),
+            Some(Kind::Ascii(s, a)) => {
+                config.mode = ViewMode::Ascii;
+                config.settings = s.clone();
+                config.ascii = a.clone();
+            }
+            _ => {}
+        }
+        self.use_config(grit_ascii::apply_look(look, &config));
+    }
+
+    fn use_config(&mut self, config: Config) {
+        let kind = if config.mode == ViewMode::Ascii {
+            Kind::Ascii(config.settings, config.ascii)
+        } else {
+            Kind::Dither(config.settings)
+        };
+        let base = self.doc.layers.iter().position(|l| matches!(l.kind, Kind::Dither(_) | Kind::Ascii(..)));
+        let i = match base {
+            Some(i) => {
+                self.doc.layers[i].name = kind.name().into();
+                self.doc.layers[i].kind = kind;
+                i
+            }
+            None => {
+                self.doc.layers.insert(0, Layer::new(kind));
+                0
+            }
+        };
+        self.selected = i;
+        self.mask_part = None;
+    }
+
+    fn preset_file(&mut self, save: bool) {
+        let base = self.doc.layers.iter().find_map(|l| match &l.kind {
+            Kind::Dither(s) => Some(Config { mode: if s.mode == grit_core::Mode::Image { ViewMode::Image } else { ViewMode::Dither }, settings: s.clone(), ascii: Default::default(), export: Default::default() }),
+            Kind::Ascii(s, a) => Some(Config { mode: ViewMode::Ascii, settings: s.clone(), ascii: a.clone(), export: Default::default() }),
+            _ => None,
+        });
+        let dialog = rfd::FileDialog::new().add_filter("GRIT settings", &["json"]);
+        if save {
+            let Some(config) = base else {
+                self.status = "Add a dither or ASCII layer to save a preset.".into();
+                return;
+            };
+            let Some(path) = dialog.set_file_name("preset.json").save_file() else { return };
+            self.status = match std::fs::write(&path, grit_ascii::to_json(&config)) {
+                Ok(()) => format!("Saved {}", path.display()),
+                Err(e) => format!("Save failed: {e}"),
+            };
+        } else {
+            let Some(path) = dialog.pick_file() else { return };
+            let loaded = std::fs::read_to_string(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|text| grit_ascii::from_json(&text, &base.unwrap_or_default()));
+            match loaded {
+                Ok(config) => self.use_config(config),
+                Err(e) => self.status = format!("Could not read {}: {e}", path.display()),
+            }
+        }
+    }
+
+    fn top_bar(&mut self, ui: &mut Ui, t: &Tokens) {
+        ui.horizontal(|ui| {
+            ui.strong("GRIT");
+            if t.style == Style::Ascii {
+                ui.colored_label(color(t.accent), "//DEVELOP");
+            }
+            ui.add_space(12.0);
+            if ui.button("Open").clicked() {
+                self.open_dialog(&ui.ctx().clone());
+            }
+            if ui.add_enabled(self.history.at > 0, egui::Button::new("Undo")).clicked() {
+                self.undo(false);
+            }
+            if ui.add_enabled(self.history.at + 1 < self.history.entries.len(), egui::Button::new("Redo")).clicked() {
+                self.undo(true);
+            }
+            if ui.selectable_label(self.compare, "Compare").clicked() {
+                self.compare = !self.compare;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Settings").clicked() {
+                    self.onboarding = Some(Onboarding::new(0));
                 }
-                if ui.button("Export GIF").clicked() {
-                    self.export_clip("gif");
+                if ui.button("Export PNG").clicked() {
+                    self.save_still("png");
                 }
             });
-        }
+        });
     }
 
-    fn export_png(&mut self) {
-        let Some(img) = &self.shown else { return };
-        let Some(path) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("grit.png").save_file() else { return };
-        self.status = match source::save_png(&path, img) {
-            Ok(()) => format!("Saved {}", path.display()),
-            Err(e) => format!("Save failed: {e}"),
-        };
-    }
-
-    fn export_svg(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name("grit.svg").save_file() else { return };
-        let svg = Renderer::default().svg(&self.src, &self.job, self.time);
-        self.status = match std::fs::write(&path, svg) {
-            Ok(()) => format!("Saved {} (overlay only)", path.display()),
-            Err(e) => format!("Save failed: {e}"),
-        };
-    }
-
-    fn controls(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            if ui.button("Open…").clicked() {
-                if let Some(p) = rfd::FileDialog::new().add_filter("Images and video", &["png", "jpg", "jpeg", "webp", "gif", "bmp", "mp4", "mov", "webm"]).pick_file() {
-                    self.open(&p);
+    fn left(&mut self, ui: &mut Ui) {
+        section(ui, "Presets", true, |ui| {
+            let mut chosen = None;
+            egui::ScrollArea::vertical().id_salt("looks").max_height(260.0).show(ui, |ui| {
+                let mut group = "";
+                for look in grit_ascii::looks() {
+                    if look.group != group {
+                        group = look.group;
+                        ui.colored_label(color(widgets::tokens(ui).muted), group);
+                    }
+                    if ui.selectable_label(false, look.name).on_hover_text(look.description).clicked() {
+                        chosen = Some(look);
+                    }
                 }
+            });
+            if let Some(look) = chosen {
+                self.apply_look(look);
             }
-            if ui.button("Test card").clicked() {
-                self.video = None;
-                self.set_source(source::test_card());
-            }
-            if ui.button("Save PNG").clicked() {
-                self.export_png();
-            }
-            if ui.button("Save SVG").clicked() {
-                self.export_svg();
+            ui.horizontal(|ui| {
+                if ui.button("Import").clicked() {
+                    self.preset_file(false);
+                }
+                if ui.button("Save").clicked() {
+                    self.preset_file(true);
+                }
+                if ui.button("Reset").clicked() {
+                    self.doc = Document::default();
+                    self.selected = 0;
+                    self.mask_part = None;
+                }
+            });
+        });
+        section(ui, "History", true, |ui| {
+            let mut go = None;
+            egui::ScrollArea::vertical().id_salt("history").max_height(220.0).show(ui, |ui| {
+                for (i, (label, _)) in self.history.entries.iter().enumerate().rev() {
+                    if ui.selectable_label(i == self.history.at, label).clicked() {
+                        go = Some(i);
+                    }
+                }
+            });
+            if let Some(i) = go {
+                self.go_to(i);
             }
         });
-        dither_controls(ui, &mut self.job);
-        source_controls(ui, &mut self.job);
-        overlay_controls(ui, &mut self.job);
-        ui.collapsing("Motion", |ui| {
-            let m = &mut self.job.geom.motion;
-            pick(ui, "Mode", &mut m.mode, &[
-                MotionMode::Off, MotionMode::ContourFlow, MotionMode::Pulse, MotionMode::ScanSweep, MotionMode::Parallax,
-                MotionMode::Assemble, MotionMode::Orbit, MotionMode::EdgeWave, MotionMode::GlitchSlice,
-            ]);
-            ui.add(Slider::new(&mut m.speed, 0.0..=2.0).text("Speed"));
-            ui.add(Slider::new(&mut m.amount, 0.0..=1.0).text("Amount"));
+    }
+
+    fn layers(&mut self, ui: &mut Ui) {
+        section(ui, "Layers", true, |ui| {
+            ui.menu_button("+ Add layer", |ui| {
+                for kind in Kind::all() {
+                    if ui.button(kind.name()).clicked() {
+                        self.doc.layers.push(Layer::new(kind));
+                        self.selected = self.doc.layers.len() - 1;
+                        self.mask_part = None;
+                        ui.close();
+                    }
+                }
+            });
+            // top of the list is the top of the stack
+            let mut action = None;
+            for (i, layer) in self.doc.layers.iter_mut().enumerate().rev() {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut layer.visible, "").on_hover_text("Visible");
+                    let mask = if layer.mask.is_everywhere() { "" } else { " ●" };
+                    if ui.selectable_label(self.selected == i, format!("{}{mask}", layer.name)).clicked() {
+                        action = Some((i, 0));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        for (text, hint, code) in [("×", "Delete", 3), ("v", "Move down", 2), ("^", "Move up", 1)] {
+                            if ui.small_button(text).on_hover_text(hint).clicked() {
+                                action = Some((i, code));
+                            }
+                        }
+                    });
+                });
+            }
+            let n = self.doc.layers.len();
+            if let Some((i, code)) = action {
+                match code {
+                    1 if i + 1 < n => {
+                        self.doc.layers.swap(i, i + 1);
+                        self.selected = i + 1;
+                    }
+                    2 if i > 0 => {
+                        self.doc.layers.swap(i, i - 1);
+                        self.selected = i - 1;
+                    }
+                    3 => {
+                        self.doc.layers.remove(i);
+                        self.selected = self.selected.min(n.saturating_sub(2));
+                    }
+                    _ => self.selected = i,
+                }
+                self.mask_part = None;
+            }
+            if let Some(layer) = self.doc.layers.get_mut(self.selected) {
+                ui.separator();
+                slider(ui, "Opacity", &mut layer.opacity, 0.0..=1.0);
+                widgets::pick(ui, "Blend", &mut layer.blend, &BlendMode::ALL);
+            }
+        });
+    }
+
+    fn output_controls(&mut self, ui: &mut Ui) {
+        section(ui, "Export", false, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for ext in ["png", "jpg", "webp", "tiff", "svg", "txt", "html"] {
+                    if ui.button(ext.to_uppercase()).clicked() {
+                        self.save_still(ext);
+                    }
+                }
+            });
+            slider(ui, "JPEG quality", &mut self.jpeg_quality, 1.0..=100.0);
+            if ui.button("Batch: all open images").clicked() {
+                self.batch();
+            }
+        });
+        section(ui, "Video and audio", false, |ui| {
+            if let Some(path) = self.video.clone() {
+                let r = slider(ui, "Position (s)", &mut self.video_at, 0.0..=self.video_len.max(0.0));
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    match video_frame(&path, self.video_at) {
+                        Ok((img, _)) => self.set_source(img),
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.playing, "Play");
+                if ui.button("Add audio").clicked() {
+                    if let Some(p) = rfd::FileDialog::new().add_filter("Audio", &AUDIO).pick_file() {
+                        self.open_audio(p);
+                    }
+                }
+                if self.audio.is_some() && ui.button("Remove audio").clicked() {
+                    self.audio = None;
+                    self.sent = None;
+                }
+            });
+            ui.horizontal(|ui| {
+                toggle(ui, "Play motion", &mut self.playing);
                 if ui.button("Rewind").clicked() {
                     self.time = 0.0;
                 }
                 ui.label(format!("{:.1} s", self.time));
             });
+            let mut formats = vec![(None, "Source size".to_owned())];
+            formats.extend(OutputPreset::ALL.iter().map(|&p| (Some(p), p.label().to_owned())));
+            choose(ui, "Format", &mut self.preset, &formats);
+            slider(ui, "Frames/second", &mut self.fps, 10.0..=60.0);
+            if self.video.is_none() {
+                slider(ui, "Seconds", &mut self.seconds, 1.0..=30.0);
+            }
+            if let Some(x) = &self.exporting {
+                ui.label(format!("Exporting: {} frames", x.frames));
+                if ui.button("Cancel").clicked() {
+                    x.cancel.store(true, Ordering::Relaxed);
+                }
+            } else {
+                ui.horizontal(|ui| {
+                    if ui.button("Export MP4").clicked() {
+                        self.export_clip("mp4");
+                    }
+                    if ui.button("Export GIF").clicked() {
+                        self.export_clip("gif");
+                    }
+                });
+            }
         });
-        ui.collapsing("Video, audio and export", |ui| self.clip_controls(ui));
+    }
+
+    fn right(&mut self, ui: &mut Ui) {
+        if let Some(h) = &self.histogram {
+            section(ui, "Histogram", true, |ui| panels::histogram(ui, h));
+        }
+        self.layers(ui);
+        let detection = self.prefs.detection;
+        if let Some(layer) = self.doc.layers.get_mut(self.selected) {
+            section(ui, "Mask", true, |ui| {
+                panels::mask_controls(ui, &mut layer.mask, &mut self.mask_part, &mut self.brush, &mut self.show_mask, detection);
+            });
+            // each layer keeps its own open panels and curve channel
+            ui.push_id(self.selected, |ui| panels::layer_controls(ui, layer, &self.src, self.histogram.as_ref()));
+        }
+        self.output_controls(ui);
+    }
+
+    fn filmstrip(&mut self, ui: &mut Ui, t: &Tokens) {
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let mut pick = None;
+                for (i, item) in self.items.iter().enumerate() {
+                    let size = item.thumb.resolution_vec2() * (60.0 / item.thumb.resolution_vec2().y.max(1.0));
+                    let image = egui::Image::new((item.thumb.id(), size)).corner_radius(theme::radius(t.control_radius.min(10.0)));
+                    let button = egui::Button::image(image).selected(i == self.current);
+                    let name = item.path.as_ref().map_or("Test card".into(), |p| p.display().to_string());
+                    if ui.add(button).on_hover_text(name).clicked() {
+                        pick = Some(i);
+                    }
+                }
+                if let Some(i) = pick {
+                    let path = self.items[i].path.clone();
+                    match self.load_item(path.as_deref()) {
+                        Ok(()) => self.current = i,
+                        Err(e) => self.status = e,
+                    }
+                }
+            });
+        });
+    }
+
+    /// Applies the chosen style, animating towards it. Returns this frame's tokens.
+    fn restyle(&mut self, ctx: &egui::Context) -> Tokens {
+        while let Ok(s) = self.system_rx.try_recv() {
+            self.system = s;
+        }
+        let dark = self.prefs.dark.or(self.system.dark).unwrap_or(true);
+        let accent = self.system.accent.unwrap_or([0, 120, 212]);
+        self.morph.set(grit_theme::tokens(self.prefs.style, dark, accent));
+        if self.morph.tick(ctx.input(|i| i.stable_dt).min(0.1)) {
+            ctx.request_repaint();
+        }
+        let t = self.morph.now();
+        if self.fonts_for != Some(t.style) {
+            ctx.set_fonts(theme::fonts(t.style));
+            self.fonts_for = Some(t.style);
+            ctx.request_repaint();
+        }
+        theme::apply(ctx, &t, dark, self.morph.text_alpha());
+        widgets::set_tokens(ctx, t);
+        t
+    }
+
+    fn send_render(&mut self) {
+        let show = (self.show_mask && self.selected < self.doc.layers.len()).then_some(self.selected);
+        // one request in flight at a time, so a slider drag cannot queue up a backlog
+        let want = (self.source_id, self.doc.clone(), self.time, show, self.prefs.use_gpu);
+        if !self.busy && self.sent.as_ref() != Some(&want) {
+            let audio = self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time));
+            let req = Request { src: self.src.clone(), source_id: self.source_id, doc: self.doc.clone(), time: self.time, audio, show_mask: show, use_gpu: self.prefs.use_gpu };
+            if self.tx.send(req).is_ok() {
+                self.busy = true;
+                self.sent = Some(want);
+            }
+        }
+    }
+
+    /// For `--screenshot`: wait until the picture is settled, save it and quit.
+    fn take_screenshot(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.screenshot.clone() else { return };
+        ctx.request_repaint();
+        if let Ok(image) = self.shot.1.try_recv() {
+            let data: Vec<u8> = image.pixels().iter().flat_map(Color32::to_array).collect();
+            let img = Image { width: image.width() as u32, height: image.height() as u32, data };
+            if let Err(e) = grit_input::save_png(&path, &img) {
+                eprintln!("grit: {e}");
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.screenshot = None;
+        } else if !self.busy && self.texture.is_some() {
+            self.frames += 1;
+            if self.frames == 90 {
+                let tx = self.shot.0.clone();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |image| {
+                    let _ = tx.send(image);
+                })));
+            }
+        }
     }
 }
 
-fn pick<T: Copy + PartialEq + std::fmt::Debug>(ui: &mut Ui, label: &str, value: &mut T, all: &[T]) {
-    ComboBox::from_label(label).selected_text(format!("{value:?}")).show_ui(ui, |ui| {
-        for &v in all {
-            ui.selectable_value(value, v, format!("{v:?}"));
-        }
-    });
-}
-
-fn dither_controls(ui: &mut Ui, job: &mut Job) {
-    egui::CollapsingHeader::new("Dither").show(ui, |ui| {
-        ui.checkbox(&mut job.dither, "Enabled");
-        ui.checkbox(&mut job.use_gpu, "Use GPU (ordered dithers)");
-        let s: &mut Settings = &mut job.core;
-        let algos = grit_core::algorithms();
-        let name = algos.iter().find(|a| a.0 == s.algo).map_or("", |a| a.1);
-        ComboBox::from_label("Algorithm").selected_text(name).show_ui(ui, |ui| {
-            for (key, name) in &algos {
-                ui.selectable_value(&mut s.algo, key.clone(), *name);
-            }
-        });
-        let pals = grit_core::palettes();
-        let name = pals.iter().find(|p| p.0 == s.palette).map_or("", |p| p.1);
-        ComboBox::from_label("Palette").selected_text(name).show_ui(ui, |ui| {
-            for (key, name) in &pals {
-                ui.selectable_value(&mut s.palette, (*key).to_owned(), *name);
-            }
-        });
-        ui.checkbox(&mut s.mono, "Mono");
-        ui.add(Slider::new(&mut s.cols, 16.0..=1200.0).integer().text("Grid"));
-        ui.add(Slider::new(&mut s.cell, 1.0..=16.0).integer().text("Cell"));
-        ui.add(Slider::new(&mut s.strength, 0.0..=100.0).text("Strength"));
-        ui.add(Slider::new(&mut s.bright, -100.0..=100.0).text("Brightness"));
-        ui.add(Slider::new(&mut s.contrast, -100.0..=100.0).text("Contrast"));
-        ui.add(Slider::new(&mut s.gamma, 0.2..=3.0).text("Gamma"));
-        ui.add(Slider::new(&mut s.sat, 0.0..=200.0).text("Saturation"));
-        ui.checkbox(&mut s.invert, "Invert");
-        ui.collapsing("Effect passes", |ui| {
-            for &e in Effect::ALL {
-                let max = e.max();
-                ui.add(Slider::new(s.effect_amount_mut(e), 0.0..=max).text(e.name()));
-            }
-        });
-    });
-}
-
-fn source_controls(ui: &mut Ui, job: &mut Job) {
-    ui.collapsing("Print and source effects", |ui| {
-        let fx = &mut job.fx;
-        pick(ui, "Source", &mut fx.source.treatment, &[SourceTreatment::Original, SourceTreatment::Hybrid, SourceTreatment::Duotone]);
-        let ink_name = PALETTES.iter().find(|p| p.1 == fx.source.palette).map_or("Custom", |p| p.0);
-        ComboBox::from_label("Inks").selected_text(ink_name).show_ui(ui, |ui| {
-            for (name, p) in PALETTES {
-                if ui.selectable_label(fx.source.palette == *p, *name).clicked() {
-                    fx.source.palette = *p;
-                    fx.memory.palette = *p;
-                    fx.portrait.palette = *p;
-                }
-            }
-        });
-        ui.add(Slider::new(&mut fx.source.opacity, 0.0..=1.0).text("Source opacity"));
-        ui.separator();
-        ui.checkbox(&mut fx.memory.enabled, "Pixel memory");
-        ui.add_enabled_ui(fx.memory.enabled, |ui| {
-            pick(ui, "Program", &mut fx.memory.program, &[MemoryProgram::Archive, MemoryProgram::Echo, MemoryProgram::GlyphCloud]);
-            ui.add(Slider::new(&mut fx.memory.pitch, 3..=48).text("Cell pitch"));
-            ui.add(Slider::new(&mut fx.memory.cut, 0.0..=1.0).text("Binary cut"));
-            ui.add(Slider::new(&mut fx.memory.feedback, 0.0..=1.0).text("Feedback"));
-            ui.add(Slider::new(&mut fx.memory.windows, 0..=10).text("Windows"));
-            ui.add(Slider::new(&mut fx.memory.entropy, 0.0..=1.0).text("Entropy"));
-            ui.add(Slider::new(&mut fx.memory.opacity, 0.0..=1.0).text("Opacity"));
-        });
-        ui.checkbox(&mut fx.curtain.enabled, "Spectral curtain");
-        ui.add_enabled_ui(fx.curtain.enabled, |ui| {
-            pick(ui, "Direction", &mut fx.curtain.direction, &[CurtainDirection::Down, CurtainDirection::Up, CurtainDirection::Both]);
-            ui.add(Slider::new(&mut fx.curtain.density, 0.0..=1.0).text("Density"));
-            ui.add(Slider::new(&mut fx.curtain.length, 0.0..=1.0).text("Length"));
-            ui.add(Slider::new(&mut fx.curtain.opacity, 0.0..=1.0).text("Opacity"));
-        });
-        ui.checkbox(&mut fx.portrait.enabled, "Portrait window");
-        ui.add_enabled_ui(fx.portrait.enabled, |ui| {
-            pick(ui, "Treatment", &mut fx.portrait.treatment, &[PortraitTreatment::Halftone, PortraitTreatment::Engrave, PortraitTreatment::Source]);
-            ui.add(Slider::new(&mut fx.portrait.width, 0.1..=0.7).text("Width"));
-            ui.add(Slider::new(&mut fx.portrait.backdrop_blur, 0.0..=1.0).text("Backdrop blur"));
-            ui.add(Slider::new(&mut fx.portrait.detail, 0.0..=1.0).text("Detail"));
-        });
-        ui.separator();
-        ui.add(Slider::new(&mut fx.scanlines.strength, 0.0..=1.0).text("Scanlines"));
-        ui.add(Slider::new(&mut fx.grain.amount, 0.0..=1.0).text("Grain"));
-    });
-}
-
-/// Toggle, opacity, blend mode and ink for one overlay layer, then its own controls.
-fn layer<T>(ui: &mut Ui, name: &str, settings: &mut T, style: fn(&mut T) -> &mut LayerStyle, body: impl FnOnce(&mut Ui, &mut T)) {
-    ui.push_id(name, |ui| {
-        ui.checkbox(&mut style(settings).enabled, name);
-        if !style(settings).enabled {
-            return;
-        }
-        ui.indent(name, |ui| {
-            let st = style(settings);
-            ui.add(Slider::new(&mut st.opacity, 0.0..=1.0).text("Opacity"));
-            pick(ui, "Blend", &mut st.blend, &BlendMode::ALL);
-            let mut c = Color32::from_rgba_unmultiplied(st.color[0], st.color[1], st.color[2], st.color[3]);
-            ui.horizontal(|ui| {
-                if ui.color_edit_button_srgba(&mut c).changed() {
-                    st.color = c.to_srgba_unmultiplied();
-                }
-                ui.label("Ink");
-            });
-            body(ui, settings);
-        });
-    });
-}
-
-fn overlay_controls(ui: &mut Ui, job: &mut Job) {
-    egui::CollapsingHeader::new("Geometry overlay").default_open(true).show(ui, |ui| {
-        ui.checkbox(&mut job.overlay, "Enabled");
-        let g = &mut job.geom;
-        ui.add(Slider::new(&mut g.analysis.node_density, 0.0..=1.0).text("Node density"));
-        ui.add(Slider::new(&mut g.analysis.edge_threshold, 0.0..=1.0).text("Edge threshold"));
-        ui.add(Slider::new(&mut g.analysis.min_spacing, 4.0..=60.0).text("Spacing"));
-        ui.add(Slider::new(&mut g.seed, 0..=999).text("Seed"));
-        layer(ui, "Nodes", &mut g.nodes, |x| &mut x.style, |ui, n| {
-            pick(ui, "Shape", &mut n.shape, &[NodeShape::Circle, NodeShape::Square, NodeShape::Diamond, NodeShape::Cross, NodeShape::Bracket, NodeShape::Mixed]);
-            ui.add(Slider::new(&mut n.min_size, 1.0..=40.0).text("Min size"));
-            ui.add(Slider::new(&mut n.max_size, 1.0..=80.0).text("Max size"));
-            ui.add(Slider::new(&mut n.hierarchy, 0.0..=1.0).text("Hierarchy"));
-            ui.add(Slider::new(&mut n.variation, 0.0..=1.0).text("Variation"));
-            ui.add(Slider::new(&mut n.stroke, 0.0..=4.0).text("Stroke"));
-        });
-        layer(ui, "Links", &mut g.links, |x| &mut x.style, |ui, l| {
-            pick(ui, "Mode", &mut l.mode, &[LinkMode::Proximity, LinkMode::Delaunay, LinkMode::EdgeChain, LinkMode::Radial, LinkMode::Orthogonal, LinkMode::Hybrid]);
-            ui.add(Slider::new(&mut l.max_distance, 10.0..=200.0).text("Max distance"));
-            ui.add(Slider::new(&mut l.confidence, 0.0..=0.7).text("Confidence"));
-            ui.add(Slider::new(&mut l.weight, 0.2..=4.0).text("Weight"));
-        });
-        layer(ui, "Anchors", &mut g.anchors, |x| &mut x.style, |ui, a| {
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut a.arcs, "Arcs");
-                ui.checkbox(&mut a.boxes, "Boxes");
-                ui.checkbox(&mut a.crosshairs, "Crosshairs");
-            });
-            ui.add(Slider::new(&mut a.count, 1..=40).text("Count"));
-            ui.add(Slider::new(&mut a.size, 10.0..=150.0).text("Size"));
-        });
-        layer(ui, "Circle chain", &mut g.chain, |x| &mut x.style, |ui, c| {
-            ui.add(Slider::new(&mut c.count, 3..=15).text("Count"));
-            ui.add(Slider::new(&mut c.angle, -180.0..=180.0).text("Angle"));
-            ui.add(Slider::new(&mut c.base_radius, 10.0..=250.0).text("Base radius"));
-            ui.add(Slider::new(&mut c.ratio, 0.55..=1.8).text("Ratio"));
-            ui.checkbox(&mut c.intersections, "Intersections");
-        });
-        layer(ui, "Labels", &mut g.labels, |x| &mut x.style, |ui, lb| {
-            ui.add(Slider::new(&mut lb.count, 1..=100).text("Count"));
-            ui.add(Slider::new(&mut lb.size, 6.0..=30.0).text("Size"));
-        });
-        layer(ui, "Grid", &mut g.grid, |x| &mut x.style, |ui, r| {
-            pick(ui, "Program", &mut r.kind, &[GridKind::Measure, GridKind::Editorial, GridKind::Fragment, GridKind::Data]);
-            ui.add(Slider::new(&mut r.modules, 4..=28).text("Modules"));
-            ui.add(Slider::new(&mut r.gutter, 0.0..=20.0).text("Gutter"));
-            ui.add(Slider::new(&mut r.negative_space, 0.0..=1.0).text("Negative space"));
-        });
-        layer(ui, "Contour studio", &mut g.studio, |x| &mut x.style, |ui, s| {
-            pick(ui, "Method", &mut s.mode, &[StudioMode::Isolines, StudioMode::Engraving]);
-            ui.add(Slider::new(&mut s.levels, 4..=32).text("Levels"));
-            ui.add(Slider::new(&mut s.spacing, 4.0..=40.0).text("Line spacing"));
-            ui.add(Slider::new(&mut s.length, 10.0..=250.0).text("Line length"));
-            ui.add(Slider::new(&mut s.weight, 0.2..=4.0).text("Weight"));
-        });
-    });
+/// The text of the top visible ASCII layer, rendered from the source.
+fn ascii_text(src: &Image, doc: &Document, kind: &str) -> Result<String, String> {
+    let (s, a) = doc
+        .layers
+        .iter()
+        .rev()
+        .find_map(|l| match &l.kind {
+            Kind::Ascii(s, a) if l.visible => Some((s, a)),
+            _ => None,
+        })
+        .ok_or("there is no ASCII layer to export")?;
+    let grid = grit_ascii::grid(src, s, a);
+    Ok(if kind == "txt" { grid.txt() } else { grid.html(a, "GRIT") })
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if let Some(file) = ctx.input(|i| i.raw.dropped_files.first().cloned()) {
-            self.open(file.path());
+        let t = self.restyle(&ctx);
+        for file in ctx.input(|i| i.raw.dropped_files.clone()) {
+            self.open(&ctx, file.path());
         }
-
         self.handle_events();
         if self.exporting.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -524,47 +938,86 @@ impl eframe::App for App {
         }
         self.last_tick = now;
 
-        while let Ok(frame) = self.rx.try_recv() {
+        while let Ok(done) = self.rx.try_recv() {
             self.busy = false;
-            self.took = frame.took;
-            self.used_gpu = frame.used_gpu;
-            let color = egui::ColorImage::from_rgba_unmultiplied([frame.image.width as usize, frame.image.height as usize], &frame.image.data);
-            match &mut self.texture {
-                Some(t) => t.set(color, TextureOptions::NEAREST),
-                None => self.texture = Some(ctx.load_texture("preview", color, TextureOptions::NEAREST)),
+            self.took = done.took;
+            self.used_gpu = done.used_gpu;
+            self.output_size = (done.image.width, done.image.height);
+            self.texture = Some(texture(&ctx, "preview", done.tinted.as_ref().unwrap_or(&done.image)));
+            self.histogram = Some(done.histogram);
+            if let Some(w) = done.warning {
+                self.status = w;
             }
-            self.shown = Some(frame.image);
+        }
+        if self.compare && self.source_texture.as_ref().is_none_or(|(id, _)| *id != self.source_id) {
+            self.source_texture = Some((self.source_id, texture(&ctx, "source", &self.src)));
         }
 
-        egui::Panel::left("controls").default_size(340.0).show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| self.controls(ui));
-        });
-        egui::Panel::bottom("status").show(ui, |ui| {
+        if self.onboarding.is_none() && !ctx.egui_wants_keyboard_input() {
+            let (undo, redo) = ctx.input(|i| {
+                let z = i.modifiers.command && i.key_pressed(Key::Z);
+                (z && !i.modifiers.shift, (z && i.modifiers.shift) || (i.modifiers.command && i.key_pressed(Key::Y)))
+            });
+            if undo {
+                self.undo(false);
+            }
+            if redo {
+                self.undo(true);
+            }
+        }
+
+        let bar = egui::Frame::new().fill(color(t.panel)).inner_margin(8.0);
+        egui::Panel::top("top").frame(bar).show(ui, |ui| self.top_bar(ui, &t));
+        egui::Panel::bottom("status").frame(bar).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(format!("{:.0} ms", self.took.as_secs_f32() * 1000.0));
-                ui.label(if self.used_gpu { "dither: GPU" } else { "CPU" });
-                ui.separator();
-                ui.label(&self.status);
+                ui.label(format!("{}×{}", self.output_size.0, self.output_size.1));
+                ui.colored_label(color(t.muted), &self.status);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(format!("{} · {:.0} ms", if self.used_gpu { "GPU" } else { "CPU" }, self.took.as_secs_f32() * 1000.0));
+                });
             });
         });
-        egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(t) = &self.texture {
-                let size = t.resolution_vec2();
-                let avail = ui.available_size();
-                let k = (avail.x / size.x).min(avail.y / size.y);
-                ui.centered_and_justified(|ui| ui.image((t.id(), size * k)));
+        egui::Panel::bottom("filmstrip").frame(bar).show(ui, |ui| self.filmstrip(ui, &t));
+        let side = egui::Frame::new().fill(color(t.panel)).inner_margin(t.gap);
+        egui::Panel::left("left").resizable(false).exact_size(230.0).frame(side).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.left(ui));
+        });
+        egui::Panel::right("right").resizable(false).exact_size(340.0).frame(side).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.right(ui));
+        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(color(t.stage))).show(ui, |ui| {
+            let shown = match (&self.source_texture, self.compare) {
+                (Some((_, s)), true) => Some(s),
+                _ => self.texture.as_ref(),
+            };
+            if let Some(tex) = shown {
+                let part = self.mask_part.filter(|_| !self.compare);
+                let shape = self
+                    .doc
+                    .layers
+                    .get_mut(self.selected)
+                    .and_then(|l| l.mask.parts.get_mut(part?))
+                    .map(|p| &mut p.shape);
+                canvas::show(ui, tex, shape, self.brush, &self.src);
             }
         });
 
-        // one request in flight at a time, so a slider drag cannot queue up a backlog
-        let want = (self.source_id, self.job.clone(), self.time);
-        if !self.busy && self.sent.as_ref() != Some(&want) {
-            let audio = self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time));
-            let req = Request { src: self.src.clone(), source_id: self.source_id, job: self.job.clone(), time: self.time, audio };
-            if self.tx.send(req).is_ok() {
-                self.busy = true;
-                self.sent = Some(want);
+        if let Some(mut onboarding) = self.onboarding.take() {
+            let before = self.prefs.clone();
+            if onboarding.show(&ctx, &mut self.prefs) {
+                self.prefs.onboarded = true;
+            } else {
+                self.onboarding = Some(onboarding);
+            }
+            if self.prefs != before && self.persist {
+                if let Err(e) = self.prefs.save() {
+                    self.status = format!("Could not save settings: {e}");
+                }
             }
         }
+
+        self.record_history(&ctx);
+        self.send_render();
+        self.take_screenshot(&ctx);
     }
 }

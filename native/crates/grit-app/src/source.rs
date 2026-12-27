@@ -1,30 +1,10 @@
-//! Loading and saving images, and the built-in test card.
+//! Loading images and the built-in test card.
 
 use grit_types::Image;
 use std::path::Path;
 
-/// Larger inputs are scaled down on load, to keep renders responsive.
-const MAX_EDGE: u32 = 4096;
-
 pub fn load(path: &Path) -> Result<Image, String> {
-    let mut reader = image::ImageReader::open(path)
-        .and_then(|r| r.with_guessed_format())
-        .map_err(|e| e.to_string())?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(12_000);
-    limits.max_image_height = Some(12_000);
-    reader.limits(limits);
-    let mut img = reader.decode().map_err(|e| e.to_string())?;
-    if img.width().max(img.height()) > MAX_EDGE {
-        img = img.resize(MAX_EDGE, MAX_EDGE, image::imageops::FilterType::Triangle);
-    }
-    let rgba = img.into_rgba8();
-    Ok(Image { width: rgba.width(), height: rgba.height(), data: rgba.into_raw() })
-}
-
-pub fn save_png(path: &Path, img: &Image) -> Result<(), String> {
-    image::save_buffer_with_format(path, &img.data, img.width, img.height, image::ExtendedColorType::Rgba8, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())
+    grit_input::load(path, &grit_input::Options::default()).map(|l| l.image)
 }
 
 /// Gradients, a lit sphere and hard-edged shapes: enough to exercise every stage.

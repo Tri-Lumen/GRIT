@@ -29,14 +29,24 @@ Linux also needs `libxkbcommon-x11-0` and a Vulkan or GL driver.
 | `grit-tone` | Histogram, levels and curves |
 | `grit-system` | OS light/dark and accent colour |
 | `grit-theme` | The four interface styles and the animated change between them |
+| `grit-doc` | The layer stack and masks |
 | `grit-app` | The window and the clip exporter |
 
-## Not yet wired into the window
+## The window
 
-`grit-detect`, `grit-input`, `grit-ascii`, `grit-tone`, `grit-system` and
-`grit-theme` are built and tested but the window does not use them yet. That
-happens with the UI rebuild; see `../design/prototype/`.
+Presets and history on the left, the picture in the middle, histogram, layers,
+mask and settings on the right, open files along the bottom. The first launch
+runs onboarding (style, light or dark, hardware, extras). Choices are saved to
+`grit/prefs.txt` in the system's settings folder.
+
+Layers are applied bottom to top. Each has opacity, a blend mode and a mask made
+of gradient, radial, brush, luminance, colour and subject parts.
+
+`grit-app --style mac --mode light --demo --screenshot out.png` saves a picture
+of the window without changing saved settings.
 
 ## Not built
 
-- The new layout, onboarding, installers and code signing.
+- Saving a whole document (layers and masks). Presets save one layer's settings.
+- Face, pose and object overlays from `grit-detect` (only subject masks use it).
+- Installers and code signing.

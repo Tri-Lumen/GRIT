@@ -291,7 +291,7 @@ impl Renderer {
             let subject = if layer.mask.needs_subject() { self.subject(source, source_id, size) } else { None };
             let weights = layer.mask.rasterize(sized.as_ref().expect("filled above"), subject.as_deref());
             if let Some(mut top) = processed {
-                for (p, &v) in top.data.chunks_exact_mut(4).zip(&weights) {
+                for (p, &v) in top.data.as_chunks_mut::<4>().0.iter_mut().zip(&weights) {
                     p[3] = (f32::from(p[3]) * v).round() as u8;
                 }
                 grit_fx::blend(&mut canvas, &top, layer.blend, layer.opacity);
@@ -319,3 +319,10 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests;
+
+/// The graphics adapter's name, and whether it is only software.
+pub fn gpu_name() -> Option<(String, bool)> {
+    let gpu = grit_gpu::Gpu::new()?;
+    let name = gpu.adapter_info()?.name.clone();
+    Some((name, gpu.is_software()))
+}
