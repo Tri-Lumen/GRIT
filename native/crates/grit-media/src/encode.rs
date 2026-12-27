@@ -320,7 +320,14 @@ impl Encoder {
             let _ = c.kill();
             let _ = c.wait();
         }
-        let _ = std::fs::remove_dir_all(&self.work);
+        // Windows refuses to delete a file that is still open, which lasts a
+        // moment after a kill (longer if ffmpeg was started through a shim).
+        for _ in 0..100 {
+            match std::fs::remove_dir_all(&self.work) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(50)),
+                _ => break,
+            }
+        }
     }
 }
 
