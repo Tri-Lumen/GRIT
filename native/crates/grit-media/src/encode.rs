@@ -298,8 +298,10 @@ impl Encoder {
         let mut cmd = self.tools.ffmpeg_cmd();
         input(&mut cmd, video)?;
         input(&mut cmd, &fitted)?;
+        // The default AAC coder stalls on newer ffmpeg builds (Windows and
+        // macOS CI) when the track goes from digital silence into sound.
         cmd.args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"])
-            .args(["-c:a", "aac", "-b:a", "192k", "-t"])
+            .args(["-c:a", "aac", "-aac_coder", "fast", "-b:a", "192k", "-t"])
             .arg(format!("{duration:.6}"))
             .args(["-movflags", "+faststart", "-f", "mp4"])
             .arg(file_arg(out));
