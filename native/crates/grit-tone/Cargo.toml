@@ -1,0 +1,7 @@
+[package]
+name = "grit-tone"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-types = { path = "../grit-types" }

@@ -1,0 +1,13 @@
+[package]
+name = "grit-detect"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+grit-types = { path = "../grit-types" }
+tract-onnx = "0.23.12"
+tract-tflite = "0.23.12"
+
+[dev-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }

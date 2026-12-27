@@ -285,7 +285,16 @@ impl Encoder {
         let mut cmd = self.tools.ffmpeg_cmd();
         input(&mut cmd, video)?;
         if audio.looped {
-            cmd.args(["-stream_loop", "-1"]);
+            // A finite count: `-stream_loop -1` with `-t` never terminated on
+            // the ffmpeg builds of the Windows and macOS CI runners.
+            let track = crate::audio::decode_audio(&audio.path)?;
+            let seconds = track.samples.len() as f64 / f64::from(track.sample_rate);
+            if seconds <= 0.0 {
+                return Err(Error::Invalid("the audio track is empty".into()));
+            }
+            let needed = duration + (-audio.offset).max(0.0);
+            let repeats = (needed / seconds).ceil().min(100_000.0) as u64;
+            cmd.args(["-stream_loop", &repeats.to_string()]);
         }
         input(&mut cmd, &audio.path)?;
         let filter = if audio.offset > 0.0 {

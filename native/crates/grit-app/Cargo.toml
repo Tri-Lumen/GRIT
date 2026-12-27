@@ -14,3 +14,8 @@ image = "0.25.10"
 rfd = "0.18.0"
 grit-gpu = { path = "../grit-gpu" }
 grit-media = { path = "../grit-media" }
+grit-detect = { path = "../grit-detect" }
+grit-input = { path = "../grit-input" }
+grit-ascii = { path = "../grit-ascii" }
+grit-tone = { path = "../grit-tone" }
+grit-system = { path = "../grit-system" }
