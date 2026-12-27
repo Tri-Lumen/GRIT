@@ -1883,6 +1883,7 @@ dependencies = [
  "grit-input",
  "grit-media",
  "grit-system",
+ "grit-theme",
  "grit-tone",
  "grit-types",
  "image",
@@ -1979,6 +1980,10 @@ dependencies = [
 
 [[package]]
 name = "grit-system"
+version = "0.1.0"
+
+[[package]]
+name = "grit-theme"
 version = "0.1.0"
 
 [[package]]

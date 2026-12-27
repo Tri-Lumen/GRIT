@@ -23,11 +23,20 @@ Linux also needs `libxkbcommon-x11-0` and a Vulkan or GL driver.
 | `grit-fx` | Print and source effects |
 | `grit-gpu` | Compute-shader path for the parallel parts of the dither pipeline |
 | `grit-media` | ffmpeg-based audio analysis, video reading, encoding, output formats |
+| `grit-detect` | On-device faces, mesh, person mask, pose and objects (bundled models, see its `MODELS.md`) |
+| `grit-input` | RAW and other still formats. RAW uses `rawler` (LGPL-2.1) behind the `raw` feature |
+| `grit-ascii` | ASCII mode, the 47 looks and settings JSON |
+| `grit-tone` | Histogram, levels and curves |
+| `grit-system` | OS light/dark and accent colour |
+| `grit-theme` | The four interface styles and the animated change between them |
 | `grit-app` | The window and the clip exporter |
 
-## Not yet ported or built
+## Not yet wired into the window
 
-- Subject, person, face and pose detection (needs a choice of models to bundle).
-- ASCII mode, the look presets, preset JSON, history/undo, command palette.
-- Installers and code signing.
-- Windows and macOS have only the CI workflow; nothing has been run on them here.
+`grit-detect`, `grit-input`, `grit-ascii`, `grit-tone`, `grit-system` and
+`grit-theme` are built and tested but the window does not use them yet. That
+happens with the UI rebuild; see `../design/prototype/`.
+
+## Not built
+
+- The new layout, onboarding, installers and code signing.

@@ -19,3 +19,4 @@ grit-input = { path = "../grit-input" }
 grit-ascii = { path = "../grit-ascii" }
 grit-tone = { path = "../grit-tone" }
 grit-system = { path = "../grit-system" }
+grit-theme = { path = "../grit-theme" }
