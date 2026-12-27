@@ -3,8 +3,9 @@
 use crate::tools::{Error, Result};
 
 /// Returns `wav` (16-bit PCM) shifted by `offset` seconds (positive adds
-/// leading silence, negative skips into it), optionally repeated, and no longer
-/// than `seconds`.
+/// leading silence, negative skips into it), optionally repeated, and exactly
+/// `seconds` long: a track shorter than the video is padded with silence,
+/// because ffmpeg on some Windows and macOS builds never finished muxing one.
 pub(crate) fn fit(wav: &[u8], offset: f64, looped: bool, seconds: f64) -> Result<Vec<u8>> {
     let bad = || Error::Invalid("the audio track could not be read or is empty".into());
     let (mut fmt, mut data) = (None, None);
@@ -45,6 +46,8 @@ pub(crate) fn fit(wav: &[u8], offset: f64, looped: bool, seconds: f64) -> Result
         rest = source;
     }
 
+    out.resize(total, 0);
+
     let size = u32::try_from(out.len()).ok().filter(|&n| n < u32::MAX - 64).ok_or_else(bad)?;
     let mut file = Vec::with_capacity(out.len() + 44);
     file.extend_from_slice(b"RIFF");
@@ -82,10 +85,10 @@ mod tests {
         let w = wav(&[1, 2, 3]);
         let run = |offset, looped, secs| samples(fit(&w, offset, looped, secs).unwrap());
         assert_eq!(run(0.0, true, 2.0), [1, 2, 3, 1, 2, 3, 1, 2]);
-        assert_eq!(run(0.0, false, 2.0), [1, 2, 3]);
-        assert_eq!(run(0.5, false, 2.0), [0, 0, 1, 2, 3]);
+        assert_eq!(run(0.0, false, 2.0), [1, 2, 3, 0, 0, 0, 0, 0]);
+        assert_eq!(run(0.5, false, 2.0), [0, 0, 1, 2, 3, 0, 0, 0]);
         assert_eq!(run(-0.25, true, 1.0), [2, 3, 1, 2]);
-        assert_eq!(run(-9.0, false, 1.0), [] as [i16; 0]);
+        assert_eq!(run(-9.0, false, 1.0), [0, 0, 0, 0]);
         assert_eq!(run(9.0, false, 0.5), [0, 0]);
         assert!(fit(&wav(&[]), 0.0, true, 1.0).is_err());
         assert!(fit(b"nonsense", 0.0, true, 1.0).is_err());

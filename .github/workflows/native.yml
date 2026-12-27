@@ -35,7 +35,7 @@ jobs:
       - run: rustup update stable
       - name: Trace the audio mux test
         working-directory: native
-        timeout-minutes: 12
+        timeout-minutes: 6
         env:
           GRIT_TRACE: "1"
         run: cargo test --release -p grit-media --test media mux_loop_offset_and_trim -- --nocapture

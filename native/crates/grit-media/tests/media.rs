@@ -209,7 +209,7 @@ fn mux_loop_offset_and_trim() {
     assert!(a.duration() > 2.9 && peak(&a, 2.3, 2.8) > 0.05);
 
     let (_, a) = encode_with_audio(&t, "once.mp4", track(0.0, false));
-    assert!(a.duration() < 1.15, "{}", a.duration());
+    assert!(peak(&a, 0.2, 0.8) > 0.05 && peak(&a, 1.3, 2.8) < 0.01);
 
     let (_, a) = encode_with_audio(&t, "delay.mp4", track(1.0, false));
     assert!(peak(&a, 0.1, 0.9) < 0.01 && peak(&a, 1.2, 1.8) > 0.05);
