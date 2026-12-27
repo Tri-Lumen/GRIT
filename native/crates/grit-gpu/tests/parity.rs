@@ -6,6 +6,7 @@
 
 use grit_core::{Distance, HtShape, Image, Mode, PalMap, Settings, Temporal};
 use grit_gpu::Gpu;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 fn noise_image(w: u32, h: u32) -> Image {
     let mut img = Image::new(w, h);
@@ -78,7 +79,7 @@ impl Tally {
     }
 }
 
-fn gpu() -> Option<Gpu> {
+fn create() -> Option<Gpu> {
     let g = Gpu::new();
     match &g {
         Some(g) => eprintln!(
@@ -88,6 +89,14 @@ fn gpu() -> Option<Gpu> {
         None => eprintln!("SKIPPED: no wgpu adapter"),
     }
     g
+}
+
+/// One device shared by all tests, used by one at a time: creating several at
+/// once crashed the Windows software adapter in CI.
+fn gpu() -> Option<MutexGuard<'static, Gpu>> {
+    static GPU: OnceLock<Option<Mutex<Gpu>>> = OnceLock::new();
+    let shared = GPU.get_or_init(|| create().map(Mutex::new)).as_ref()?;
+    Some(shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
 }
 
 fn base() -> Settings {
