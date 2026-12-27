@@ -38,6 +38,9 @@ pub fn decode_audio(path: &Path) -> Result<AudioData> {
         .arg(SAMPLE_RATE.to_string())
         .args(["-f", "f32le", "-c:a", "pcm_f32le", "pipe:1"])
         .stdout(Stdio::piped());
+    if std::env::var_os("GRIT_TRACE").is_some() {
+        eprintln!("decode: {cmd:?}");
+    }
     let mut child = cmd.spawn()?;
     let log = drain(child.stderr.take());
     let mut bytes = Vec::new();

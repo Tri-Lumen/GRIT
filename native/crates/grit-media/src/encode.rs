@@ -226,6 +226,9 @@ impl Encoder {
     }
 
     fn run(&self, mut cmd: Command, context: &str) -> Result<()> {
+        if std::env::var_os("GRIT_TRACE").is_some() {
+            eprintln!("{context}: {cmd:?}");
+        }
         let mut child = cmd.spawn()?;
         let log = drain(child.stderr.take());
         wait(&mut child, Some(log), &self.cancel, context)

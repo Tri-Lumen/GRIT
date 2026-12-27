@@ -33,9 +33,20 @@ impl Drop for Temp {
 }
 
 fn run<S: AsRef<OsStr>>(exe: &Path, args: &[S]) -> Vec<u8> {
-    let out = Command::new(exe).args(args).output().unwrap();
+    let mut cmd = Command::new(exe);
+    cmd.args(args).stdin(std::process::Stdio::null());
+    trace(&format!("test: {cmd:?}"));
+    let out = cmd.output().unwrap();
+    trace("test: done");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     out.stdout
+}
+
+/// Printed only when `GRIT_TRACE` is set, to find a stalled subprocess on CI.
+fn trace(line: &str) {
+    if std::env::var_os("GRIT_TRACE").is_some() {
+        eprintln!("{line}");
+    }
 }
 
 fn gen(args: &str, out: &Path) {

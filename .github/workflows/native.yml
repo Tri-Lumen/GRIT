@@ -33,6 +33,12 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y
       - run: rustup update stable
+      - name: Trace the audio mux test
+        working-directory: native
+        timeout-minutes: 12
+        env:
+          GRIT_TRACE: "1"
+        run: cargo test --release -p grit-media --test media mux_loop_offset_and_trim -- --nocapture
       - run: cargo test --release --workspace
       - run: cargo build --release -p grit-app
       - uses: actions/upload-artifact@v4
