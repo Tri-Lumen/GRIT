@@ -282,28 +282,20 @@ impl Encoder {
 
     fn mux(&self, video: &Path, audio: &AudioTrack, out: &Path) -> Result<()> {
         let duration = self.frames as f64 / self.fps;
+        // Looping, delay and trim are done on the samples here. ffmpeg's
+        // `-stream_loop` and filters hung on some Windows and macOS builds.
+        let decoded = self.work.join("decoded.wav");
+        let mut cmd = self.tools.ffmpeg_cmd();
+        input(&mut cmd, &audio.path)?;
+        cmd.args(["-map", "0:a:0", "-c:a", "pcm_s16le", "-rf64", "never", "-f", "wav"]).arg(file_arg(&decoded));
+        self.run(cmd, "decoding audio")?;
+        let fitted = self.work.join("fitted.wav");
+        std::fs::write(&fitted, crate::wav::fit(&std::fs::read(&decoded)?, audio.offset, audio.looped, duration)?)?;
+
         let mut cmd = self.tools.ffmpeg_cmd();
         input(&mut cmd, video)?;
-        if audio.looped {
-            // A finite count: `-stream_loop -1` with `-t` never terminated on
-            // the ffmpeg builds of the Windows and macOS CI runners.
-            let track = crate::audio::decode_audio(&audio.path)?;
-            let seconds = track.samples.len() as f64 / f64::from(track.sample_rate);
-            if seconds <= 0.0 {
-                return Err(Error::Invalid("the audio track is empty".into()));
-            }
-            let needed = duration + (-audio.offset).max(0.0);
-            let repeats = (needed / seconds).ceil().min(100_000.0) as u64;
-            cmd.args(["-stream_loop", &repeats.to_string()]);
-        }
-        input(&mut cmd, &audio.path)?;
-        let filter = if audio.offset > 0.0 {
-            format!("adelay={}:all=1", (audio.offset * 1000.0).round() as u64)
-        } else {
-            format!("atrim=start={:.6},asetpts=PTS-STARTPTS", -audio.offset)
-        };
-        cmd.args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af"])
-            .arg(filter)
+        input(&mut cmd, &fitted)?;
+        cmd.args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"])
             .args(["-c:a", "aac", "-b:a", "192k", "-t"])
             .arg(format!("{duration:.6}"))
             .args(["-movflags", "+faststart", "-f", "mp4"])

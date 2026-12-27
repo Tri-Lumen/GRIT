@@ -151,10 +151,13 @@ fn rotated_video_reports_display_size() {
     assert_eq!((f.width, f.height), (240, 320));
 }
 
+/// Leading dash, space and (where the OS allows it) a colon.
+const ODD: &str = if cfg!(windows) { "-odd out 1.mp4" } else { "-odd out:1.mp4" };
+
 #[test]
 fn mp4_with_odd_size() {
     let t = Temp::new("mp4");
-    let out = t.path("-odd out:1.mp4");
+    let out = t.path(ODD);
     let opts = Mp4Options { bitrate: Some(500_000), audio: None };
     let mut e = Encoder::mp4(&out, 101, 75, 25.0, opts).unwrap();
     for i in 0..25 {
@@ -167,7 +170,7 @@ fn mp4_with_odd_size() {
             .lines().collect::<Vec<_>>(),
         ["h264", "102", "76", "yuv420p", "25/1", "25"]
     );
-    assert_eq!(t.entries("."), ["-odd out:1.mp4"]);
+    assert_eq!(t.entries("."), [ODD]);
 }
 
 fn encode_with_audio(t: &Temp, name: &str, track: AudioTrack) -> (PathBuf, AudioData) {

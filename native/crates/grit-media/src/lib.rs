@@ -7,6 +7,7 @@ mod audio;
 mod encode;
 mod format;
 mod tools;
+mod wav;
 mod video;
 
 pub use audio::{decode_audio, AudioAnalysis, AudioData, Levels, MAX_BPM, MIN_BPM, SAMPLE_RATE};
