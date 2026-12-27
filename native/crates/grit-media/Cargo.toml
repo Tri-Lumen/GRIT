@@ -1,0 +1,8 @@
+[package]
+name = "grit-media"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-types = { path = "../grit-types" }
+serde_json = "1.0.157"

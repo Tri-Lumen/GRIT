@@ -1,0 +1,6 @@
+[package]
+name = "grit-types"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]

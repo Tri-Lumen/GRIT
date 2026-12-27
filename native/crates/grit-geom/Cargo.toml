@@ -1,0 +1,9 @@
+[package]
+name = "grit-geom"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-types = { path = "../grit-types" }
+spade = "2.15.1"
+tiny-skia = "0.12.0"

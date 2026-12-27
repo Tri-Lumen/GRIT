@@ -1,0 +1,16 @@
+[package]
+name = "grit-app"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-types = { path = "../grit-types" }
+grit-core = { path = "../grit-core" }
+grit-geom = { path = "../grit-geom" }
+grit-fx = { path = "../grit-fx" }
+eframe = "0.38.1"
+egui = "0.38.1"
+image = "0.25.10"
+rfd = "0.18.0"
+grit-gpu = { path = "../grit-gpu" }
+grit-media = { path = "../grit-media" }

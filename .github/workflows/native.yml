@@ -1,0 +1,42 @@
+name: native
+
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', 'index.html', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', 'index.html', '.github/workflows/native.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libxkbcommon-x11-0 ffmpeg
+      - name: ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y
+      - run: rustup update stable
+      - run: cargo test --release --workspace
+      - run: cargo build --release -p grit-app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grit-${{ runner.os }}
+          path: |
+            native/target/release/grit-app
+            native/target/release/grit-app.exe
