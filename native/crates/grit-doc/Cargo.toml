@@ -1,0 +1,14 @@
+[package]
+name = "grit-doc"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-types = { path = "../grit-types" }
+grit-core = { path = "../grit-core" }
+grit-fx = { path = "../grit-fx" }
+grit-geom = { path = "../grit-geom" }
+grit-ascii = { path = "../grit-ascii" }
+grit-tone = { path = "../grit-tone" }
+grit-gpu = { path = "../grit-gpu" }
+grit-detect = { path = "../grit-detect" }

@@ -1924,6 +1924,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "grit-doc"
+version = "0.1.0"
+dependencies = [
+ "grit-ascii",
+ "grit-core",
+ "grit-detect",
+ "grit-fx",
+ "grit-geom",
+ "grit-gpu",
+ "grit-tone",
+ "grit-types",
+]
+
+[[package]]
 name = "grit-fx"
 version = "0.1.0"
 dependencies = [
