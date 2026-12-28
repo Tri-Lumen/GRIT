@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GRIT
+GenericName=Dithering and ASCII art
+Comment=Dither images and video, and make ASCII art
+Exec=grit-app %f
+Icon=grit-app
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/jpeg;image/gif;image/webp;image/bmp;image/tiff;image/svg+xml;
+StartupWMClass=GRIT
