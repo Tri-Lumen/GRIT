@@ -1,6 +1,8 @@
 [package]
 name = "grit-live"
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 version.workspace = true
 
 [dependencies]

@@ -125,6 +125,7 @@ def main(out, targets):
         dest = out / "assets" / rel.split("/")[0] / Path(rel).name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(CRATES / rel, dest)
+    shutil.copy(CRATES.parent.parent / "LICENSE", out / "LICENSE-GRIT.txt")
     models = sorted((CRATES / "grit-detect" / "licenses").glob("*.txt"))
     if not models:
         sys.exit("no model licences in grit-detect/licenses")
@@ -169,6 +170,7 @@ def main(out, targets):
         for p in lgpl)
     (out / "THIRD-PARTY.md").write_text(
         "# Third-party software, fonts and models in GRIT\n\n"
+        "GRIT itself is AGPL-3.0-or-later (LICENSE-GRIT.txt). Source: https://github.com/Tri-Lumen/GRIT\n\n"
         "Fonts and machine-learning models: see assets/ (models are listed in assets/grit-detect/MODELS.md).\n"
         "Rust libraries: listed below, licence texts in crates/.\n"
         "FFmpeg is not included; GRIT runs a copy you install yourself.\n"

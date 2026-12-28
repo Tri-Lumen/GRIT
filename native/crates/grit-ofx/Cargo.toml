@@ -1,6 +1,8 @@
 [package]
 name = "grit-ofx"
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 version.workspace = true
 description = "GRIT dithering as an OpenFX image effect plug-in"
 

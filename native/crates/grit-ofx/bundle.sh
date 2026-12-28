@@ -34,6 +34,8 @@ rm -rf "$bundle"
 mkdir -p "$bundle/Contents/$arch" "$bundle/Contents/Resources"
 cp "$LIBRARY" "$bundle/Contents/$arch/$name.ofx"
 cp "$here/third_party/openfx/LICENSE.md" "$bundle/Contents/Resources/OpenFX-LICENSE.md"
+cp "$workspace/../LICENSE" "$bundle/Contents/Resources/LICENSE"
+cp "$here/LICENSE-EXCEPTION.md" "$bundle/Contents/Resources/"
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$workspace/Cargo.toml" | head -n1)"
 cat > "$bundle/Contents/Info.plist" <<PLIST

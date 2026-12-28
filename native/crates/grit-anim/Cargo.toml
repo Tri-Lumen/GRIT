@@ -1,6 +1,8 @@
 [package]
 name = "grit-anim"
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 version.workspace = true
 
 [dependencies]
