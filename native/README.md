@@ -30,23 +30,34 @@ Linux also needs `libxkbcommon-x11-0` and a Vulkan or GL driver.
 | `grit-system` | OS light/dark and accent colour |
 | `grit-theme` | The four interface styles and the animated change between them |
 | `grit-doc` | The layer stack and masks |
+| `grit-anim` | Keyframes and modulation |
+| `grit-print` | Spot-colour separations, pen-plotter vectors, palette files |
+| `grit-live` | Camera, microphone, MIDI and OSC input |
+| `grit-share` | Spout, Syphon and virtual-camera output |
+| `grit-ofx` | OpenFX plugin for video editors |
 | `grit-app` | The window and the clip exporter |
 
 ## The window
 
-Presets and history on the left, the picture in the middle, histogram, layers,
-mask and settings on the right, open files along the bottom. The first launch
-runs onboarding (style, light or dark, hardware, extras). Choices are saved to
-`grit/prefs.txt` in the system's settings folder.
+Presets, snapshots and history on the left, the picture in the middle, histogram,
+layers, mask and settings on the right, open files along the bottom. The first
+launch runs onboarding.
 
-Layers are applied bottom to top. Each has opacity, a blend mode and a mask made
-of gradient, radial, brush, luminance, colour and subject parts.
+Layers are applied bottom to top: levels and curves, dither, ASCII, print
+effects, geometry, detection, separations and plotter. Each has opacity, a blend
+mode and a mask made of gradient, radial, brush, luminance, colour, subject and
+depth parts. Layers, masks, snapshots and animation are saved in `.grit` files,
+and the last session is restored at launch.
 
-`grit-app --style mac --mode light --demo --screenshot out.png` saves a picture
-of the window without changing saved settings.
+## Command line
 
-## Not built
+    grit-app --render <input|testcard> <out.png|out.svg> [document.grit]
+    grit-app --watch <in folder> <out folder> [document.grit]
+    grit-app --style mac --mode light --demo --screenshot out.png
 
-- Saving a whole document (layers and masks). Presets save one layer's settings.
-- Face, pose and object overlays from `grit-detect` (only subject masks use it).
-- Installers and code signing.
+## Not verified on hardware
+
+Spout, Syphon and virtual-camera output, camera, microphone and MIDI capture,
+the OpenFX plugin in a shipping host, and GPU rendering on a real GPU.
+Installers and code signing are described in `packaging/README.md`; the OpenFX
+bundle in `crates/grit-ofx/README.md`.

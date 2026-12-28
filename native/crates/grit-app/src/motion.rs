@@ -68,7 +68,9 @@ pub fn controls(ui: &mut Ui, motion: &mut Motion, timeline: &mut Timeline, doc: 
         ui.colored_label(color(tokens(ui).muted), "This layer has nothing to animate.");
     } else {
         if !mine.iter().any(|(p, _)| *p == motion.parameter) {
-            motion.parameter = mine[0].0.clone();
+            // start on a number: visibility is rarely what anyone animates first
+            let first = params.iter().find(|p| p.path.starts_with(&prefix) && matches!(p.value, Value::Number(_))).map(|p| p.path.clone());
+            motion.parameter = first.unwrap_or_else(|| mine[0].0.clone());
         }
         choose(ui, "Parameter", &mut motion.parameter, &mine);
         ui.horizontal(|ui| {

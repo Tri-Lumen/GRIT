@@ -281,7 +281,7 @@ fn shuffle(s: &mut Settings, locks: (bool, bool, bool), mut seed: u64) {
 fn randomize(ui: &mut Ui, s: &mut Settings) {
     let id = egui::Id::unique("random locks");
     let mut locks = ui.data(|d| d.get_temp::<Locks>(id)).unwrap_or_default();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Randomize").clicked() {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
             shuffle(s, (locks.algorithm, locks.palette, locks.tone), now | 1);
