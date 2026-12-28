@@ -244,6 +244,56 @@ fn note(ui: &Ui, problem: Option<String>) {
     });
 }
 
+/// Which groups Randomize leaves alone.
+#[derive(Clone, Copy, Default)]
+struct Locks {
+    algorithm: bool,
+    palette: bool,
+    tone: bool,
+}
+
+/// Picks new values for every group that is not locked.
+fn shuffle(s: &mut Settings, locks: (bool, bool, bool), mut seed: u64) {
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n.max(1) as u64) as usize
+    };
+    let (algorithm, palette, tone) = locks;
+    if !algorithm {
+        let all = grit_core::algorithms();
+        s.algo = all[next(all.len())].0.clone();
+        s.cell = (1 + next(5)) as f64;
+        s.serp = next(2) == 0;
+    }
+    if !palette {
+        let all = grit_core::palettes();
+        s.palette = all[next(all.len())].0.to_owned();
+        s.mono = false;
+    }
+    if !tone {
+        s.bright = next(41) as f64 - 20.0;
+        s.contrast = next(51) as f64 - 15.0;
+    }
+}
+
+fn randomize(ui: &mut Ui, s: &mut Settings) {
+    let id = egui::Id::unique("random locks");
+    let mut locks = ui.data(|d| d.get_temp::<Locks>(id)).unwrap_or_default();
+    ui.horizontal(|ui| {
+        if ui.button("Randomize").clicked() {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+            shuffle(s, (locks.algorithm, locks.palette, locks.tone), now | 1);
+        }
+        ui.colored_label(color(tokens(ui).muted), "Lock");
+        ui.checkbox(&mut locks.algorithm, "Algorithm");
+        ui.checkbox(&mut locks.palette, "Palette");
+        ui.checkbox(&mut locks.tone, "Tone");
+    });
+    ui.data_mut(|d| d.insert_temp(id, locks));
+}
+
 /// `source` supplies colours for the Extract button.
 fn dither(ui: &mut Ui, s: &mut Settings, source: &grit_types::Image) {
     let mut mode = s.mode;
@@ -269,6 +319,7 @@ fn dither(ui: &mut Ui, s: &mut Settings, source: &grit_types::Image) {
         choose(ui, "Time variation", &mut s.tvar, &keyed(Temporal::ALL, Temporal::key));
         slider(ui, "Time amount", &mut s.tvamt, 0.0..=100.0);
     });
+    randomize(ui, s);
     palette_controls(ui, s);
     if ui.button("Extract palette from image").clicked() {
         s.extracted = Some(grit_core::extract_palette(source, s.ncol as usize));
@@ -647,6 +698,25 @@ pub fn mask_controls(ui: &mut Ui, mask: &mut Mask, selected: &mut Option<usize>,
             slider(ui, "Near limit", high, 0.0..=1.0);
             slider(ui, "Softness", softness, 0.0..=0.5);
             hint(ui, "Estimated distance: 1 is nearest. The first render takes a few seconds.");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn randomize_respects_locks() {
+        let start = Settings::default();
+        for seed in 1..200u64 {
+            let mut s = start.clone();
+            shuffle(&mut s, (true, true, true), seed * 2_654_435_761);
+            assert_eq!(s, start);
+            shuffle(&mut s, (true, false, true), seed * 2_654_435_761);
+            assert_eq!((&s.algo, s.cell, s.bright), (&start.algo, start.cell, start.bright));
+            shuffle(&mut s, (false, false, false), seed * 2_654_435_761);
+            assert!((1.0..=5.0).contains(&s.cell));
         }
     }
 }

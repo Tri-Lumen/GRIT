@@ -79,7 +79,10 @@ fn window(args: &[String]) -> Result<(), String> {
     eframe::run_native(
         "GRIT",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]).with_min_inner_size([980.0, 640.0]),
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([1440.0, 900.0])
+                .with_min_inner_size([980.0, 640.0])
+                .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../../../packaging/icons/grit-256.png")).expect("bundled icon")),
             ..Default::default()
         },
         Box::new(|cc| Ok(Box::new(ui::App::new(cc, options)))),
