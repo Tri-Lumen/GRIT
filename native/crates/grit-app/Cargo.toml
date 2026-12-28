@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+grit-share = { path = "../grit-share" }
 grit-live = { path = "../grit-live" }
 grit-anim = { path = "../grit-anim" }
 grit-print = { path = "../grit-print" }

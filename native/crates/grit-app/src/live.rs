@@ -35,6 +35,10 @@ pub struct Live {
     /// Latest value of every controller, by the name bindings use.
     pub controls: BTreeMap<String, f32>,
     problem: Option<String>,
+    /// Frames go to other apps while this is open.
+    output: Option<grit_share::Sender>,
+    /// Set when a new receiver needs the current picture.
+    pub resend: bool,
 }
 
 impl Default for Live {
@@ -52,6 +56,8 @@ impl Default for Live {
             osc_lan: false,
             controls: BTreeMap::new(),
             problem: None,
+            output: None,
+            resend: false,
         }
     }
 }
@@ -64,6 +70,16 @@ fn notify(ctx: &egui::Context) -> Option<Notify> {
 impl Live {
     pub fn active(&self) -> bool {
         self.camera.is_some() || self.audio.is_some() || self.midi.is_some() || self.osc.is_some()
+    }
+
+    /// Passes a finished render to whoever is receiving.
+    pub fn publish(&mut self, frame: &Image) {
+        let Some(out) = &mut self.output else { return };
+        let failed = out.send(frame).err().map(|e| e.to_string()).or_else(|| out.last_error().map(|e| e.to_string()));
+        if let Some(e) = failed {
+            self.problem = Some(format!("Output: {e}"));
+            self.output = None;
+        }
     }
 
     pub fn levels(&self) -> Option<AudioLevels> {
@@ -229,6 +245,23 @@ impl Live {
                     match OscReceiver::start(bind, self.osc_port, notify(&ctx)) {
                         Ok(o) => (self.osc, self.problem) = (Some(o), None),
                         Err(e) => self.problem = Some(e.to_string()),
+                    }
+                }
+            }
+        }
+        ui.separator();
+        match &self.output {
+            Some(out) => {
+                ui.label(format!("Sending as “{}”", out.name()));
+                if ui.button("Stop sending").clicked() {
+                    self.output = None;
+                }
+            }
+            None => {
+                if ui.button("Send picture to other apps").on_hover_text("Spout (Windows), Syphon (macOS), virtual camera (Linux)").clicked() {
+                    match grit_share::Sender::new("GRIT") {
+                        Ok(s) => (self.output, self.problem, self.resend) = (Some(s), None, true),
+                        Err(e) => self.problem = Some(format!("Output: {e}")),
                     }
                 }
             }

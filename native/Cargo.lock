@@ -1969,6 +1969,7 @@ dependencies = [
  "grit-live",
  "grit-media",
  "grit-print",
+ "grit-share",
  "grit-system",
  "grit-theme",
  "grit-tone",
@@ -2098,6 +2099,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "grit-ofx"
+version = "0.1.0"
+dependencies = [
+ "grit-core",
+ "grit-types",
+]
+
+[[package]]
 name = "grit-print"
 version = "0.1.0"
 dependencies = [
@@ -2107,6 +2116,18 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "grit-share"
+version = "0.1.0"
+dependencies = [
+ "grit-types",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "windows",
 ]
 
 [[package]]

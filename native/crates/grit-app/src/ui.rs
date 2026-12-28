@@ -1264,6 +1264,7 @@ impl eframe::App for App {
             self.took = done.took;
             self.used_gpu = done.used_gpu;
             self.output_size = (done.image.width, done.image.height);
+            self.live.publish(&done.image);
             self.texture = Some(texture(&ctx, "preview", done.tinted.as_ref().unwrap_or(&done.image)));
             self.histogram = Some(done.histogram);
             if let Some(w) = done.warning {
@@ -1353,6 +1354,10 @@ impl eframe::App for App {
         self.keep_session(false);
         if self.persist && !self.session_is_current() {
             ctx.request_repaint_after(Duration::from_secs(3));
+        }
+        if std::mem::take(&mut self.live.resend) {
+            self.sent = None;
+            ctx.request_repaint();
         }
         self.send_render();
         self.take_screenshot(&ctx);
