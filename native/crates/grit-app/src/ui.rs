@@ -7,8 +7,10 @@ use crate::panels::{self, Brush};
 use crate::prefs::Prefs;
 use crate::theme::{self, color};
 use crate::widgets::{self, choose, section, slider, toggle};
+use crate::motion::{self, Motion};
 use crate::{batch, canvas, project, source};
 use egui::{Color32, Key, TextureHandle, TextureOptions, Ui};
+use grit_anim::{Animator, Timeline};
 use grit_ascii::{Config, ExportSettings, Look, ViewMode};
 use grit_doc::{Combine, Document, Frame as RenderFrame, Kind, Layer, Part, Renderer, Shape};
 use grit_media::{AudioAnalysis, FrameReader, OutputPreset, ReadOptions};
@@ -40,7 +42,7 @@ enum Compare {
 }
 
 /// What the session file holds: the stack, the picture and the snapshots.
-type SessionState = (Document, Option<PathBuf>, Vec<project::Snapshot>);
+type SessionState = (Document, Option<PathBuf>, Vec<project::Snapshot>, Timeline);
 
 struct Request {
     src: Arc<Image>,
@@ -142,23 +144,35 @@ struct Item {
     thumb: TextureHandle,
 }
 
+/// One undo step: the layers and how they are animated.
+struct Step {
+    label: String,
+    doc: Document,
+    timeline: Timeline,
+}
+
 struct History {
-    entries: Vec<(String, Document)>,
+    entries: Vec<Step>,
     at: usize,
     changed: Option<Instant>,
 }
 
 impl History {
-    fn new(doc: &Document) -> Self {
-        Self { entries: vec![("Start".into(), doc.clone())], at: 0, changed: None }
+    fn new(doc: &Document, timeline: &Timeline) -> Self {
+        Self { entries: vec![Step { label: "Start".into(), doc: doc.clone(), timeline: timeline.clone() }], at: 0, changed: None }
     }
 
-    fn push(&mut self, label: String, doc: &Document) {
-        if self.entries[self.at].1 == *doc {
+    fn is_current(&self, doc: &Document, timeline: &Timeline) -> bool {
+        let step = &self.entries[self.at];
+        step.doc == *doc && step.timeline == *timeline
+    }
+
+    fn push(&mut self, label: String, doc: &Document, timeline: &Timeline) {
+        if self.is_current(doc, timeline) {
             return;
         }
         self.entries.truncate(self.at + 1);
-        self.entries.push((label, doc.clone()));
+        self.entries.push(Step { label, doc: doc.clone(), timeline: timeline.clone() });
         if self.entries.len() > 60 {
             self.entries.remove(0);
         }
@@ -167,7 +181,7 @@ impl History {
 
     /// A short description of what differs from the current entry.
     fn describe(&self, doc: &Document) -> String {
-        let old = &self.entries[self.at].1;
+        let old = &self.entries[self.at].doc;
         if doc.layers.len() > old.layers.len() {
             return "Add layer".into();
         }
@@ -177,7 +191,7 @@ impl History {
         match doc.layers.iter().zip(&old.layers).find(|(a, b)| a != b) {
             Some((a, b)) if a.mask != b.mask => format!("{}: mask", a.name),
             Some((a, _)) => a.name.clone(),
-            None => "Edit".into(),
+            None => "Animation".into(),
         }
     }
 }
@@ -212,6 +226,9 @@ pub struct App {
     snapshots: Vec<project::Snapshot>,
     /// A layer copied with "Copy", ready to paste.
     copied: Option<Layer>,
+    timeline: Timeline,
+    motion: Motion,
+    animator: Animator,
 
     tx: Sender<Request>,
     rx: Receiver<Rendered>,
@@ -323,7 +340,7 @@ impl App {
             mask_part: options.demo.then_some(0),
             brush: Brush::default(),
             show_mask: false,
-            history: History::new(&doc),
+            history: History::new(&doc, &Timeline::default()),
             doc,
             src: Arc::new(card),
             source_id: 1,
@@ -336,6 +353,9 @@ impl App {
             divider: 0.5,
             snapshots: Vec::new(),
             copied: None,
+            timeline: Timeline::default(),
+            motion: Motion::default(),
+            animator: Animator::default(),
             tx,
             rx,
             busy: false,
@@ -426,9 +446,11 @@ impl App {
         self.items.get(self.current).and_then(|i| i.path.as_deref())
     }
 
-    fn replace_document(&mut self, doc: Document) {
+    fn replace_document(&mut self, doc: Document, timeline: Timeline) {
         self.doc = doc;
-        self.history = History::new(&self.doc);
+        self.timeline = timeline;
+        self.animator.reset();
+        self.history = History::new(&self.doc, &self.timeline);
         self.snapshots.clear();
         self.selected = self.doc.layers.len().saturating_sub(1);
         self.mask_part = None;
@@ -438,7 +460,7 @@ impl App {
         match project::load(path) {
             Ok(p) => {
                 self.saved = p.doc.clone();
-                self.replace_document(p.doc);
+                self.replace_document(p.doc, p.timeline);
                 self.snapshots = p.snapshots;
                 self.file = Some(path.to_owned());
                 self.status = format!("Opened {}", path.display());
@@ -458,7 +480,7 @@ impl App {
             rfd::FileDialog::new().add_filter("GRIT document", &[project::EXT]).set_file_name("untitled.grit").save_file()
         });
         let Some(path) = chosen else { return };
-        match project::save(&path, &project::to_text(&self.doc, self.source_path(), &self.snapshots)) {
+        match project::save(&path, &project::to_text(&self.doc, self.source_path(), &self.snapshots, &self.timeline)) {
             Ok(()) => {
                 self.status = format!("Saved {}", path.display());
                 self.saved = self.doc.clone();
@@ -470,7 +492,7 @@ impl App {
 
     fn restore_session(&mut self, ctx: &egui::Context) {
         let Some(last) = project::session_path().and_then(|p| project::load(&p).ok()) else { return };
-        self.replace_document(last.doc);
+        self.replace_document(last.doc, last.timeline);
         self.snapshots = last.snapshots;
         if let Some(s) = last.source.filter(|s| s.is_file() && !has_ext(s, &[project::EXT])) {
             self.open(ctx, &s);
@@ -478,7 +500,9 @@ impl App {
     }
 
     fn session_is_current(&self) -> bool {
-        self.session.0.as_ref().is_some_and(|(doc, source, shots)| *doc == self.doc && source.as_deref() == self.source_path() && *shots == self.snapshots)
+        self.session.0.as_ref().is_some_and(|(doc, source, shots, timeline)| {
+            *doc == self.doc && source.as_deref() == self.source_path() && *shots == self.snapshots && *timeline == self.timeline
+        })
     }
 
     /// Keeps the work in progress, so closing the window loses nothing.
@@ -488,8 +512,8 @@ impl App {
         }
         let Some(path) = project::session_path() else { return };
         self.session.1 = Instant::now();
-        match project::save(&path, &project::to_text(&self.doc, self.source_path(), &self.snapshots)) {
-            Ok(()) => self.session.0 = Some((self.doc.clone(), self.source_path().map(Path::to_path_buf), self.snapshots.clone())),
+        match project::save(&path, &project::to_text(&self.doc, self.source_path(), &self.snapshots, &self.timeline)) {
+            Ok(()) => self.session.0 = Some((self.doc.clone(), self.source_path().map(Path::to_path_buf), self.snapshots.clone(), self.timeline.clone())),
             Err(e) => self.status = format!("Could not keep the session: {e}"),
         }
     }
@@ -506,7 +530,7 @@ impl App {
     /// Renders and saves off the UI thread, so the file always matches the settings.
     fn save_still(&mut self, ext: &str) {
         let Some(path) = rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("grit.{ext}")).save_file() else { return };
-        let (src, doc, time, gpu) = (self.src.clone(), self.doc.clone(), self.time, self.prefs.use_gpu);
+        let (src, doc, time, gpu) = (self.src.clone(), self.now(), self.time, self.prefs.use_gpu);
         let quality = self.recipe.quality;
         let tx = self.events.0.clone();
         std::thread::spawn(move || {
@@ -539,7 +563,8 @@ impl App {
             rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name("plot.svg").save_file()
         };
         let Some(path) = path else { return };
-        let (src, doc, time, gpu, kind) = (self.src.clone(), self.doc.clone(), self.time, self.prefs.use_gpu, layer.kind.clone());
+        let kind = layer.kind.clone();
+        let (src, doc, time, gpu) = (self.src.clone(), self.now(), self.time, self.prefs.use_gpu);
         let tx = self.events.0.clone();
         self.status = "Exporting…".into();
         std::thread::spawn(move || {
@@ -553,6 +578,15 @@ impl App {
             };
             let _ = tx.send(Event::Saved(result.map(|()| format!("Saved {}", path.display()))));
         });
+    }
+
+    /// The stack as it is at the current time.
+    fn now(&mut self) -> Document {
+        if self.timeline.is_empty() {
+            return self.doc.clone();
+        }
+        let audio = self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time));
+        self.animator.apply(&self.doc, &self.timeline, self.time, &export::signals(audio))
     }
 
     fn batch(&mut self) {
@@ -618,6 +652,7 @@ impl App {
                 None => Input::Still(self.src.clone()),
             },
             doc: self.doc.clone(),
+            timeline: self.timeline.clone(),
             audio: self.audio.as_ref().map(|(p, a)| Audio { path: p.clone(), analysis: a.clone() }),
             preset: self.preset,
             fps: self.fps,
@@ -664,7 +699,7 @@ impl App {
     fn undo(&mut self, forward: bool) {
         // keep an edit that has not settled yet
         let label = self.history.describe(&self.doc);
-        self.history.push(label, &self.doc);
+        self.history.push(label, &self.doc, &self.timeline);
         self.history.changed = None;
         let at = if forward { (self.history.at + 1).min(self.history.entries.len() - 1) } else { self.history.at.saturating_sub(1) };
         self.go_to(at);
@@ -672,14 +707,15 @@ impl App {
 
     fn go_to(&mut self, at: usize) {
         self.history.at = at;
-        self.doc = self.history.entries[at].1.clone();
+        self.doc = self.history.entries[at].doc.clone();
+        self.timeline = self.history.entries[at].timeline.clone();
         self.selected = self.selected.min(self.doc.layers.len().saturating_sub(1));
         let parts = self.doc.layers.get(self.selected).map_or(0, |l| l.mask.parts.len());
         self.mask_part = self.mask_part.filter(|&i| i < parts);
     }
 
     fn record_history(&mut self, ctx: &egui::Context) {
-        if self.history.entries[self.history.at].1 == self.doc {
+        if self.history.is_current(&self.doc, &self.timeline) {
             self.history.changed = None;
             return;
         }
@@ -687,7 +723,7 @@ impl App {
         let since = *self.history.changed.get_or_insert_with(Instant::now);
         if !dragging && since.elapsed() > Duration::from_millis(500) {
             let label = self.history.describe(&self.doc);
-            self.history.push(label, &self.doc);
+            self.history.push(label, &self.doc, &self.timeline);
             self.history.changed = None;
         } else {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -725,6 +761,7 @@ impl App {
             }
             None => {
                 self.doc.layers.insert(0, Layer::new(kind));
+                self.timeline.remap_layers(|l| Some(l + 1));
                 0
             }
         };
@@ -828,6 +865,7 @@ impl App {
                 }
                 if ui.button("Reset").clicked() {
                     self.doc = Document::default();
+                    self.timeline = Timeline::default();
                     self.file = None;
                     self.selected = 0;
                     self.mask_part = None;
@@ -863,8 +901,8 @@ impl App {
         section(ui, "History", true, |ui| {
             let mut go = None;
             egui::ScrollArea::vertical().id_salt("history").max_height(220.0).show(ui, |ui| {
-                for (i, (label, _)) in self.history.entries.iter().enumerate().rev() {
-                    if ui.selectable_label(i == self.history.at, label).clicked() {
+                for (i, step) in self.history.entries.iter().enumerate().rev() {
+                    if ui.selectable_label(i == self.history.at, &step.label).clicked() {
                         go = Some(i);
                     }
                 }
@@ -910,14 +948,17 @@ impl App {
                 match code {
                     1 if i + 1 < n => {
                         self.doc.layers.swap(i, i + 1);
+                        self.timeline.remap_layers(|l| Some(if l == i { i + 1 } else if l == i + 1 { i } else { l }));
                         self.selected = i + 1;
                     }
                     2 if i > 0 => {
                         self.doc.layers.swap(i, i - 1);
+                        self.timeline.remap_layers(|l| Some(if l == i { i - 1 } else if l + 1 == i { i } else { l }));
                         self.selected = i - 1;
                     }
                     3 => {
                         self.doc.layers.remove(i);
+                        self.timeline.remap_layers(|l| (l != i).then(|| if l > i { l - 1 } else { l }));
                         self.selected = self.selected.min(n.saturating_sub(2));
                     }
                     _ => self.selected = i,
@@ -939,6 +980,7 @@ impl App {
                 if let Some(layer) = add {
                     let at = (self.selected + 1).min(self.doc.layers.len());
                     self.doc.layers.insert(at, layer);
+                    self.timeline.remap_layers(|l| Some(if l >= at { l + 1 } else { l }));
                     self.selected = at;
                     self.mask_part = None;
                 }
@@ -1065,6 +1107,9 @@ impl App {
             // each layer keeps its own open panels and curve channel
             ui.push_id(self.selected, |ui| panels::layer_controls(ui, layer, &self.src, self.histogram.as_ref()));
         }
+        section(ui, "Animation", false, |ui| {
+            motion::controls(ui, &mut self.motion, &mut self.timeline, &self.doc, self.selected, &mut self.time);
+        });
         self.output_controls(ui);
     }
 
@@ -1117,10 +1162,11 @@ impl App {
     fn send_render(&mut self) {
         let show = (self.show_mask && self.selected < self.doc.layers.len()).then_some(self.selected);
         // one request in flight at a time, so a slider drag cannot queue up a backlog
-        let want = (self.source_id, self.doc.clone(), self.time, show, self.prefs.use_gpu);
-        if !self.busy && self.sent.as_ref() != Some(&want) {
+        let doc = if self.busy { return } else { self.now() };
+        let want = (self.source_id, doc.clone(), self.time, show, self.prefs.use_gpu);
+        if self.sent.as_ref() != Some(&want) {
             let audio = self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time));
-            let req = Request { src: self.src.clone(), source_id: self.source_id, doc: self.doc.clone(), time: self.time, audio, show_mask: show, use_gpu: self.prefs.use_gpu };
+            let req = Request { src: self.src.clone(), source_id: self.source_id, doc, time: self.time, audio, show_mask: show, use_gpu: self.prefs.use_gpu };
             if self.tx.send(req).is_ok() {
                 self.busy = true;
                 self.sent = Some(want);

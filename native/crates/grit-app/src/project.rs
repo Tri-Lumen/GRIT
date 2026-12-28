@@ -1,6 +1,7 @@
 //! `.grit` files: a layer stack and, optionally, the picture it was made on.
 //! The last session is kept the same way, beside the preferences.
 
+use grit_anim::Timeline;
 use grit_doc::Document;
 use std::path::{Path, PathBuf};
 
@@ -17,12 +18,16 @@ pub struct Project {
     pub doc: Document,
     pub snapshots: Vec<Snapshot>,
     pub source: Option<PathBuf>,
+    pub timeline: Timeline,
 }
 
-pub fn to_text(doc: &Document, source: Option<&Path>, snapshots: &[Snapshot]) -> String {
+pub fn to_text(doc: &Document, source: Option<&Path>, snapshots: &[Snapshot], timeline: &Timeline) -> String {
     let mut value: serde_json::Value = serde_json::from_str(&grit_doc::to_json(doc)).expect("just written");
     if let Some(path) = source.and_then(Path::to_str) {
         value["source"] = path.into();
+    }
+    if *timeline != Timeline::default() {
+        value["timeline"] = serde_json::from_str(&timeline.to_json()).expect("just written");
     }
     if !snapshots.is_empty() {
         value["snapshots"] = snapshots
@@ -53,7 +58,8 @@ pub fn from_text(text: &str) -> Result<Project, String> {
             Some((name, grit_doc::from_json(&v.to_string()).ok()?))
         })
         .collect();
-    Ok(Project { doc, snapshots, source })
+    let timeline = value.get("timeline").and_then(|t| Timeline::from_json(&t.to_string()).ok()).unwrap_or_default();
+    Ok(Project { doc, snapshots, source, timeline })
 }
 
 /// Written beside the target first, so a crash cannot leave half a file.
@@ -93,14 +99,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("grit-project-{}", std::process::id()));
         let path = dir.join("a.grit");
         let doc = Document::default();
+        let mut timeline = Timeline::default();
+        timeline.set_key("layers.0.opacity", grit_anim::Key::default());
         let shots = vec![("Warm".to_owned(), Document { layers: Vec::new() })];
-        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")), &shots)).unwrap();
-        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")), &shots)).unwrap();
+        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")), &shots, &timeline)).unwrap();
+        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")), &shots, &timeline)).unwrap();
         let back = load(&path).unwrap();
         assert_eq!(back.doc, doc);
         assert_eq!(back.snapshots, shots);
+        assert_eq!(back.timeline, timeline);
         assert_eq!(back.source.as_deref(), Some(Path::new("/pictures/cat.png")));
-        assert!(from_text(&to_text(&doc, None, &[])).unwrap().source.is_none());
+        assert!(from_text(&to_text(&doc, None, &[], &Timeline::default())).unwrap().source.is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

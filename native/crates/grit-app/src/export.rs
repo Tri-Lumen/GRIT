@@ -1,5 +1,6 @@
 //! Clip export: a still (animated by motion and audio) or a video, rendered frame by frame.
 
+use grit_anim::{Animator, Signals, Timeline};
 use grit_doc::{Document, Frame, Renderer};
 use grit_geom::AudioLevels;
 use grit_media::{fit, AudioAnalysis, AudioTrack, Encoder, FitMode, FrameReader, Mp4Options, OutputPreset, ReadOptions, Resample};
@@ -11,6 +12,11 @@ use std::sync::Arc;
 pub enum Input {
     Still(Arc<Image>),
     Video(PathBuf),
+}
+
+/// What modulation bindings listen to.
+pub fn signals(audio: AudioLevels) -> Signals {
+    Signals { rms: (audio.bass + audio.mid + audio.high) / 3.0, audio, ..Signals::default() }
 }
 
 pub struct Audio {
@@ -52,6 +58,7 @@ impl ClipFormat {
 pub struct Clip {
     pub input: Input,
     pub doc: Document,
+    pub timeline: Timeline,
     pub audio: Option<Audio>,
     pub preset: Option<OutputPreset>,
     pub fps: f64,
@@ -72,6 +79,7 @@ pub fn run(clip: &Clip, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> R
     let mut renderer = Renderer::default();
     let mut encoder: Option<Encoder> = None;
     let mut n = 0u64;
+    let mut animator = Animator::default();
     loop {
         // dropping the encoder removes the partial file
         if cancel.load(Ordering::Relaxed) {
@@ -93,7 +101,8 @@ pub fn run(clip: &Clip, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> R
         let audio = clip.audio.as_ref().map_or_else(Default::default, |a| levels(&a.analysis, t));
         let source_id = if reader.is_some() { n + 1 } else { 1 };
         let frame_info = Frame { time: t, audio, number: Some(n as u32) };
-        let mut out = renderer.render(src, source_id, &clip.doc, frame_info, None).image;
+        let doc = animator.apply(&clip.doc, &clip.timeline, t, &signals(audio));
+        let mut out = renderer.render(src, source_id, &doc, frame_info, None).image;
         if let Some(p) = clip.preset {
             let (w, h) = p.size();
             let bars = if format.keeps_alpha() { 0 } else { 255 };
@@ -133,6 +142,7 @@ mod tests {
         let mut clip = Clip {
             input: Input::Still(Arc::new(crate::source::test_card())),
             doc: Document::default(),
+            timeline: Timeline::default(),
             audio: None,
             preset: Some(OutputPreset::Square),
             fps: 10.0,
