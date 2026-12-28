@@ -32,6 +32,8 @@ pub enum Shape {
     Colour { rgb: [u8; 3], tolerance: f32, softness: f32 },
     /// The people or main subject, found by the on-device model.
     Subject,
+    /// Distance from the camera, estimated on device: 0 is farthest, 1 nearest.
+    Depth { low: f32, high: f32, softness: f32 },
 }
 
 impl Shape {
@@ -43,11 +45,12 @@ impl Shape {
             Shape::Luma { .. } => "Luminance range",
             Shape::Colour { .. } => "Colour range",
             Shape::Subject => "Subject",
+            Shape::Depth { .. } => "Depth range",
         }
     }
 
     /// One of each, with starting values.
-    pub fn all() -> [Shape; 6] {
+    pub fn all() -> [Shape; 7] {
         [
             Shape::Linear { from: [0.5, 0.2], to: [0.5, 0.8] },
             Shape::Radial { center: [0.5, 0.5], radius: 0.3, feather: 0.5 },
@@ -55,6 +58,7 @@ impl Shape {
             Shape::Luma { low: 0.5, high: 1.0, softness: 0.1 },
             Shape::Colour { rgb: [200, 120, 80], tolerance: 0.2, softness: 0.1 },
             Shape::Subject,
+            Shape::Depth { low: 0.5, high: 1.0, softness: 0.15 },
         ]
     }
 }
@@ -96,16 +100,20 @@ impl Mask {
         self.parts.iter().any(|p| p.shape == Shape::Subject)
     }
 
+    pub fn needs_depth(&self) -> bool {
+        self.parts.iter().any(|p| matches!(p.shape, Shape::Depth { .. }))
+    }
+
     /// One weight per pixel of `source`, which must already be canvas sized.
     /// `subject` is a mask of the same size; without it Subject selects nothing.
-    pub fn rasterize(&self, source: &Image, subject: Option<&[u8]>) -> Vec<f32> {
+    pub fn rasterize(&self, source: &Image, subject: Option<&[u8]>, depth: Option<&[u8]>) -> Vec<f32> {
         let (w, h) = (source.width as usize, source.height as usize);
         let n = w * h;
         let starts_full = self.parts.first().is_none_or(|p| p.combine != Combine::Add);
         let mut out = vec![if starts_full { 1.0f32 } else { 0.0 }; n];
         let long = w.max(h).max(1) as f32;
         for part in &self.parts {
-            let weights = weights(&part.shape, source, subject, w, h, long);
+            let weights = weights(&part.shape, source, [subject, depth], w, h, long);
             for (o, v) in out.iter_mut().zip(weights) {
                 *o = match part.combine {
                     Combine::Add => *o + v * (1.0 - *o),
@@ -121,7 +129,7 @@ impl Mask {
     }
 }
 
-fn weights(shape: &Shape, source: &Image, subject: Option<&[u8]>, w: usize, h: usize, long: f32) -> Vec<f32> {
+fn weights(shape: &Shape, source: &Image, [subject, depth]: [Option<&[u8]>; 2], w: usize, h: usize, long: f32) -> Vec<f32> {
     let n = w * h;
     // pixel centre in pixels
     let at = |i: usize| [(i % w) as f32 + 0.5, (i / w) as f32 + 0.5];
@@ -175,6 +183,10 @@ fn weights(shape: &Shape, source: &Image, subject: Option<&[u8]>, w: usize, h: u
             .collect(),
         Shape::Subject => match subject {
             Some(m) if m.len() == n => m.iter().map(|&v| f32::from(v) / 255.0).collect(),
+            _ => vec![0.0; n],
+        },
+        Shape::Depth { low, high, softness } => match depth {
+            Some(m) if m.len() == n => m.iter().map(|&v| band(f32::from(v) / 255.0, *low, *high, *softness)).collect(),
             _ => vec![0.0; n],
         },
     }

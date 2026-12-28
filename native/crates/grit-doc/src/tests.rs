@@ -23,7 +23,7 @@ fn mask(combine: Combine, shape: Shape) -> Mask {
 }
 
 fn at(m: &Mask, x: usize, y: usize) -> f32 {
-    m.rasterize(&source(), None)[y * 320 + x]
+    m.rasterize(&source(), None, None)[y * 320 + x]
 }
 
 #[test]
@@ -184,4 +184,16 @@ fn print_layers_render_at_canvas_size() {
         assert_ne!(out, source());
         assert_eq!(r.below(&source(), &doc, 0, Frame::default()), source());
     }
+}
+
+#[test]
+fn depth_masks_run_the_bundled_model() {
+    let mut layer = Layer::new(Kind::Adjust(Tone::default()));
+    layer.mask = mask(Combine::Add, Shape::Depth { low: 0.5, high: 1.0, softness: 0.1 });
+    let doc = Document { layers: vec![layer] };
+    let mut r = cpu();
+    let out = r.render(&source(), 1, &doc, Frame::default(), Some(0));
+    assert_eq!(r.warning, None);
+    let weights = out.mask.unwrap();
+    assert!(weights.iter().any(|&v| v > 0.9) && weights.iter().any(|&v| v < 0.1));
 }

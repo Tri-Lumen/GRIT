@@ -178,6 +178,7 @@ pub struct Renderer {
     geometry: Vec<(Key, Analysis)>,
     detector: Option<Detector>,
     subject: Option<(u64, (u32, u32), Vec<u8>)>,
+    depth: Option<(u64, (u32, u32), Vec<u8>)>,
     found: Vec<(Found, Detections)>,
 }
 
@@ -191,7 +192,7 @@ struct Found {
 
 impl Default for Renderer {
     fn default() -> Self {
-        Self { use_gpu: true, used_gpu: false, warning: None, gpu: None, geometry: Vec::new(), detector: None, subject: None, found: Vec::new() }
+        Self { use_gpu: true, used_gpu: false, warning: None, gpu: None, geometry: Vec::new(), detector: None, subject: None, depth: None, found: Vec::new() }
     }
 }
 
@@ -294,6 +295,26 @@ impl Renderer {
             .map(|f| f.rect)
             .max_by(|a, b| a.area().total_cmp(&b.area()))
             .map(|r| FocusRect { x: r.x, y: r.y, width: r.w, height: r.h })
+    }
+
+    /// Takes seconds the first time for a picture, so it is kept.
+    fn depth(&mut self, source: &Image, source_id: u64, size: (u32, u32)) -> Option<Vec<u8>> {
+        if let Some((id, at, map)) = &self.depth {
+            if (*id, *at) == (source_id, size) {
+                return Some(map.clone());
+            }
+        }
+        let sized = grit_core::resize(source, size.0, size.1);
+        match self.detector()?.depth(&sized) {
+            Ok(map) => {
+                self.depth = Some((source_id, size, map.clone()));
+                Some(map)
+            }
+            Err(e) => {
+                self.warning = Some(format!("Depth estimation failed: {e}"));
+                None
+            }
+        }
     }
 
     /// `source_id` must change whenever `source` does. `show_mask` asks for the
@@ -412,7 +433,8 @@ impl Renderer {
                 sized = Some(grit_core::resize(source, size.0, size.1));
             }
             let subject = if layer.mask.needs_subject() { self.subject(source, source_id, size) } else { None };
-            let weights = layer.mask.rasterize(sized.as_ref().expect("filled above"), subject.as_deref());
+            let depth = if layer.mask.needs_depth() { self.depth(source, source_id, size) } else { None };
+            let weights = layer.mask.rasterize(sized.as_ref().expect("filled above"), subject.as_deref(), depth.as_deref());
             if let Some(mut top) = processed {
                 for (p, &v) in top.data.as_chunks_mut::<4>().0.iter_mut().zip(&weights) {
                     p[3] = (f32::from(p[3]) * v).round() as u8;

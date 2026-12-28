@@ -85,6 +85,6 @@ pub fn show(ui: &mut Ui, texture: &egui::TextureHandle, split: Option<(&egui::Te
                 *rgb = [px[0], px[1], px[2]];
             }
         }
-        Shape::Luma { .. } | Shape::Subject => {}
+        Shape::Luma { .. } | Shape::Subject | Shape::Depth { .. } => {}
     }
 }

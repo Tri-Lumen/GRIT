@@ -571,7 +571,7 @@ pub fn mask_controls(ui: &mut Ui, mask: &mut Mask, selected: &mut Option<usize>,
     });
     ui.menu_button("+ Add to mask", |ui| {
         for shape in Shape::all() {
-            if shape == Shape::Subject && !detection {
+            if matches!(shape, Shape::Subject | Shape::Depth { .. }) && !detection {
                 continue;
             }
             if ui.button(shape.name()).clicked() {
@@ -642,5 +642,11 @@ pub fn mask_controls(ui: &mut Ui, mask: &mut Mask, selected: &mut Option<usize>,
             slider(ui, "Softness", softness, 0.0..=0.5);
         }
         Shape::Subject => hint(ui, "Selects people or the main subject."),
+        Shape::Depth { low, high, softness } => {
+            slider(ui, "Far limit", low, 0.0..=1.0);
+            slider(ui, "Near limit", high, 0.0..=1.0);
+            slider(ui, "Softness", softness, 0.0..=0.5);
+            hint(ui, "Estimated distance: 1 is nearest. The first render takes a few seconds.");
+        }
     }
 }

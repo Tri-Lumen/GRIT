@@ -84,7 +84,7 @@ pub(crate) fn decode<R: std::io::BufRead + std::io::Seek>(
     Ok((img, meta))
 }
 
-fn to_srgb(img: &mut RgbaImage, icc: &[u8], gray: bool) -> Result<(), String> {
+pub(crate) fn to_srgb(img: &mut RgbaImage, icc: &[u8], gray: bool) -> Result<(), String> {
     use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
     let source = ColorProfile::new_from_slice(icc).map_err(|e| e.to_string())?;
     let layout = match source.color_space {

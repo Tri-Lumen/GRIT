@@ -6,6 +6,7 @@
 //! Loading can take seconds (RAW, SVG, ffmpeg), so call it off the UI thread.
 
 mod ffmpeg;
+mod heif;
 mod raster;
 #[cfg(feature = "raw")]
 mod raw;
@@ -128,7 +129,13 @@ fn load_inner(path: &Path, opts: &Options) -> Result<Loaded, String> {
         return raster::load_psd(path, opts);
     }
     if let Some(kind) = heif_brand(&head) {
-        return ffmpeg::load(path, kind, opts);
+        return match heif::load(path, kind, opts) {
+            Ok(loaded) => Ok(loaded),
+            Err(heif::Error::Failed(e)) => Err(e),
+            Err(heif::Error::Unsupported(why)) => {
+                ffmpeg::load(path, kind, opts).map_err(|e| format!("{e} ({why})"))
+            }
+        };
     }
     if RAW_EXTS.contains(&ext.as_str()) {
         #[cfg(feature = "raw")]
