@@ -40,8 +40,22 @@ pub struct Mp4Options {
     pub audio: Option<AudioTrack>,
 }
 
+fn check_audio(audio: Option<&AudioTrack>) -> Result<()> {
+    if let Some(a) = audio {
+        if !a.path.is_file() {
+            return Err(Error::Invalid(format!("no such audio file: {}", a.path.display())));
+        }
+        if !a.offset.is_finite() {
+            return Err(Error::Invalid("audio offset must be finite".into()));
+        }
+    }
+    Ok(())
+}
+
 enum Kind {
     Mp4(Mp4Options),
+    /// ProRes 4444 in QuickTime, which keeps alpha.
+    ProRes(Option<AudioTrack>),
     Gif,
     Png,
 }
@@ -69,15 +83,14 @@ impl Encoder {
     /// H.264 / yuv420p MP4. Odd frame sizes are made even by repeating the
     /// last column/row (no resampling). Alpha is flattened onto black.
     pub fn mp4(path: &Path, width: u32, height: u32, fps: f64, opts: Mp4Options) -> Result<Encoder> {
-        if let Some(a) = &opts.audio {
-            if !a.path.is_file() {
-                return Err(Error::Invalid(format!("no such audio file: {}", a.path.display())));
-            }
-            if !a.offset.is_finite() {
-                return Err(Error::Invalid("audio offset must be finite".into()));
-            }
-        }
+        check_audio(opts.audio.as_ref())?;
         Self::start(Kind::Mp4(opts), path, width, height, fps)
+    }
+
+    /// ProRes 4444 `.mov` with alpha, for compositing over other footage.
+    pub fn prores(path: &Path, width: u32, height: u32, fps: f64, audio: Option<AudioTrack>) -> Result<Encoder> {
+        check_audio(audio.as_ref())?;
+        Self::start(Kind::ProRes(audio), path, width, height, fps)
     }
 
     /// Looping GIF with one palette for the whole clip and no added dithering.
@@ -150,6 +163,11 @@ impl Encoder {
                     None => cmd.args(["-crf", "18"]),
                 };
                 cmd.args(["-movflags", "+faststart", "-f", "mp4"]).arg(file_arg(&self.work.join("video.mp4")));
+            }
+            Kind::ProRes(_) => {
+                cmd.args(["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"])
+                    .args(["-vendor", "apl0", "-f", "mov"])
+                    .arg(file_arg(&self.work.join("video.mov")));
             }
             Kind::Gif => {
                 // Lossless intermediate: the palette needs two passes over the clip.
@@ -249,7 +267,19 @@ impl Encoder {
                 let result = match &o.audio {
                     Some(a) => {
                         let muxed = self.work.join("muxed.mp4");
-                        self.mux(&video, a, &muxed)?;
+                        self.mux(&video, a, "mp4", &muxed)?;
+                        muxed
+                    }
+                    None => video,
+                };
+                std::fs::rename(result, &self.dest)?;
+            }
+            Kind::ProRes(audio) => {
+                let video = self.work.join("video.mov");
+                let result = match audio {
+                    Some(a) => {
+                        let muxed = self.work.join("muxed.mov");
+                        self.mux(&video, a, "mov", &muxed)?;
                         muxed
                     }
                     None => video,
@@ -283,7 +313,7 @@ impl Encoder {
         Ok(self.frames)
     }
 
-    fn mux(&self, video: &Path, audio: &AudioTrack, out: &Path) -> Result<()> {
+    fn mux(&self, video: &Path, audio: &AudioTrack, container: &str, out: &Path) -> Result<()> {
         let duration = self.frames as f64 / self.fps;
         // Looping, delay and trim are done on the samples here. ffmpeg's
         // `-stream_loop` and filters hung on some Windows and macOS builds.
@@ -303,7 +333,7 @@ impl Encoder {
         cmd.args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"])
             .args(["-c:a", "aac", "-aac_coder", "fast", "-b:a", "192k", "-t"])
             .arg(format!("{duration:.6}"))
-            .args(["-movflags", "+faststart", "-f", "mp4"])
+            .args(["-movflags", "+faststart", "-f", container])
             .arg(file_arg(out));
         self.run(cmd, "muxing audio")
     }

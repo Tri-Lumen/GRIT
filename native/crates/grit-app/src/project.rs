@@ -8,15 +8,31 @@ pub const EXT: &str = "grit";
 /// Brush strokes make documents large, but never this large.
 const MAX_BYTES: u64 = 64 << 20;
 
+/// A named version of the layer stack kept with the document.
+pub type Snapshot = (String, Document);
+
+const MAX_SNAPSHOTS: usize = 40;
+
 pub struct Project {
     pub doc: Document,
+    pub snapshots: Vec<Snapshot>,
     pub source: Option<PathBuf>,
 }
 
-pub fn to_text(doc: &Document, source: Option<&Path>) -> String {
+pub fn to_text(doc: &Document, source: Option<&Path>, snapshots: &[Snapshot]) -> String {
     let mut value: serde_json::Value = serde_json::from_str(&grit_doc::to_json(doc)).expect("just written");
     if let Some(path) = source.and_then(Path::to_str) {
         value["source"] = path.into();
+    }
+    if !snapshots.is_empty() {
+        value["snapshots"] = snapshots
+            .iter()
+            .map(|(name, doc)| {
+                let mut v: serde_json::Value = serde_json::from_str(&grit_doc::to_json(doc)).expect("just written");
+                v["name"] = name.as_str().into();
+                v
+            })
+            .collect();
     }
     serde_json::to_string_pretty(&value).expect("valid")
 }
@@ -25,7 +41,19 @@ pub fn from_text(text: &str) -> Result<Project, String> {
     let doc = grit_doc::from_json(text)?;
     let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let source = value.get("source").and_then(|s| s.as_str()).map(PathBuf::from);
-    Ok(Project { doc, source })
+    // a damaged snapshot is dropped; it must not stop the document opening
+    let snapshots = value
+        .get("snapshots")
+        .and_then(|s| s.as_array())
+        .into_iter()
+        .flatten()
+        .take(MAX_SNAPSHOTS)
+        .filter_map(|v| {
+            let name = v.get("name")?.as_str()?.chars().take(80).collect();
+            Some((name, grit_doc::from_json(&v.to_string()).ok()?))
+        })
+        .collect();
+    Ok(Project { doc, snapshots, source })
 }
 
 /// Written beside the target first, so a crash cannot leave half a file.
@@ -65,12 +93,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("grit-project-{}", std::process::id()));
         let path = dir.join("a.grit");
         let doc = Document::default();
-        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")))).unwrap();
-        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")))).unwrap();
+        let shots = vec![("Warm".to_owned(), Document { layers: Vec::new() })];
+        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")), &shots)).unwrap();
+        save(&path, &to_text(&doc, Some(Path::new("/pictures/cat.png")), &shots)).unwrap();
         let back = load(&path).unwrap();
         assert_eq!(back.doc, doc);
+        assert_eq!(back.snapshots, shots);
         assert_eq!(back.source.as_deref(), Some(Path::new("/pictures/cat.png")));
-        assert!(from_text(&to_text(&doc, None)).unwrap().source.is_none());
+        assert!(from_text(&to_text(&doc, None, &[])).unwrap().source.is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

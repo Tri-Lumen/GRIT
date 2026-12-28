@@ -25,6 +25,30 @@ pub fn levels(analysis: &AudioAnalysis, t: f32) -> AudioLevels {
     AudioLevels { bass: l.bass, mid: l.mid, high: l.high, beat: l.beat }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ClipFormat {
+    Mp4,
+    Gif,
+    ProRes,
+    Frames,
+}
+
+impl ClipFormat {
+    /// From the file name; a name without an extension is a folder of frames.
+    fn of(path: &std::path::Path) -> Self {
+        match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+            Some("gif") => Self::Gif,
+            Some("mov") => Self::ProRes,
+            Some("mp4") => Self::Mp4,
+            _ => Self::Frames,
+        }
+    }
+
+    fn keeps_alpha(self) -> bool {
+        matches!(self, Self::ProRes | Self::Frames)
+    }
+}
+
 pub struct Clip {
     pub input: Input,
     pub doc: Document,
@@ -44,7 +68,7 @@ pub fn run(clip: &Clip, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> R
         Input::Still(_) => None,
     };
     let still_frames = (clip.seconds * clip.fps).round().max(1.0) as u64;
-    let gif = clip.out.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"));
+    let format = ClipFormat::of(&clip.out);
     let mut renderer = Renderer::default();
     let mut encoder: Option<Encoder> = None;
     let mut n = 0u64;
@@ -72,17 +96,20 @@ pub fn run(clip: &Clip, cancel: &AtomicBool, mut progress: impl FnMut(u64)) -> R
         let mut out = renderer.render(src, source_id, &clip.doc, frame_info, None).image;
         if let Some(p) = clip.preset {
             let (w, h) = p.size();
-            let mode = FitMode::Contain { background: [0, 0, 0, 255] };
+            let bars = if format.keeps_alpha() { 0 } else { 255 };
+            let mode = FitMode::Contain { background: [0, 0, 0, bars] };
             // dithered cells must never be smoothed
             let resample = if clip.doc.has_cells() { Resample::Nearest } else { Resample::Smooth };
             out = fit(&out, w, h, mode, resample);
         }
         if encoder.is_none() {
-            let e = if gif {
-                Encoder::gif(&clip.out, out.width, out.height, clip.fps)
-            } else {
-                let audio = clip.audio.as_ref().map(|a| AudioTrack { path: a.path.clone(), offset: 0.0, looped: true });
-                Encoder::mp4(&clip.out, out.width, out.height, clip.fps, Mp4Options { bitrate: None, audio })
+            let audio = clip.audio.as_ref().map(|a| AudioTrack { path: a.path.clone(), offset: 0.0, looped: true });
+            let e = match format {
+                ClipFormat::Gif => Encoder::gif(&clip.out, out.width, out.height, clip.fps),
+                ClipFormat::ProRes => Encoder::prores(&clip.out, out.width, out.height, clip.fps, audio),
+                // `out` is a folder of numbered frames
+                ClipFormat::Frames => Encoder::png_sequence(&clip.out, out.width, out.height),
+                ClipFormat::Mp4 => Encoder::mp4(&clip.out, out.width, out.height, clip.fps, Mp4Options { bitrate: None, audio }),
             };
             encoder = Some(e.map_err(err)?);
         }

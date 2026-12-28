@@ -284,3 +284,25 @@ fn cancel_removes_partial_output() {
     assert!(t.entries("frames").is_empty());
     assert_eq!(std::fs::read(&out).unwrap(), b"previous");
 }
+
+#[test]
+fn prores_keeps_alpha() {
+    let dir = std::env::temp_dir().join(format!("grit-prores-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("a.mov");
+    let mut frame = Image::filled(64, 48, [200, 40, 40, 255]);
+    for y in 0..48 {
+        for x in 0..32 {
+            frame.put(x, y, [0, 0, 0, 0]);
+        }
+    }
+    let mut e = Encoder::prores(&out, 64, 48, 10.0, None).unwrap();
+    e.push(&frame).unwrap();
+    e.push(&frame).unwrap();
+    assert_eq!(e.finish().unwrap(), 2);
+    let mut r = FrameReader::open(&out, ReadOptions { max_size: None, fps: None, start: 0.0 }).unwrap();
+    let back = r.next_frame().unwrap().unwrap();
+    assert!(back.get(5, 5)[3] < 8, "{:?}", back.get(5, 5));
+    assert!(back.get(50, 5)[3] > 247);
+    std::fs::remove_dir_all(dir).unwrap();
+}

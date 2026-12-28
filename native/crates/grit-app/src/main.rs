@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod batch;
 mod canvas;
 mod export;
 mod onboarding;
@@ -15,18 +16,40 @@ use grit_doc::{Document, Renderer};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-/// `grit-app --render <input|testcard> <out.png|out.svg>` renders without a window.
-fn headless(input: &str, out: &str) -> Result<(), String> {
+fn document(path: Option<&str>) -> Result<Document, String> {
+    path.map_or_else(|| Ok(Document::default()), |p| project::load(Path::new(p)).map(|p| p.doc))
+}
+
+/// `grit-app --render <input|testcard> <out.png|out.svg> [document.grit]`
+/// renders without a window.
+fn headless(input: &str, out: &str, doc: Option<&str>) -> Result<(), String> {
     let src = if input == "testcard" { source::test_card() } else { source::load(Path::new(input))? };
-    let doc = Document::default();
+    let doc = document(doc)?;
     let mut r = Renderer::default();
     if out.ends_with(".svg") {
-        let svg = r.svg(&src, &doc, 0.0).ok_or("the default document has no vector layer")?;
+        let svg = r.svg(&src, &doc, 0.0).ok_or("the document has no vector layer")?;
         std::fs::write(out, svg).map_err(|e| e.to_string())
     } else {
         let image = r.render(&src, 1, &doc, Default::default(), None).image;
-        grit_input::save_png(Path::new(out), &image)
+        grit_input::save(Path::new(out), &image, &Default::default())
     }
+}
+
+/// `grit-app --watch <in folder> <out folder> [document.grit]` renders pictures
+/// as they arrive, until stopped.
+fn watch(folder: &str, out: &str, doc: Option<&str>) -> Result<(), String> {
+    let doc = document(doc)?;
+    let (folder, out) = (Path::new(folder), Path::new(out));
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    println!("Watching {}. Press Ctrl+C to stop.", folder.display());
+    batch::watch(folder, out, &doc, &Default::default(), true, &Default::default(), |r| match r {
+        Ok(p) => println!("{}", p.display()),
+        Err(e) => eprintln!("grit: {e}"),
+    });
+    Ok(())
 }
 
 /// `grit-app [file] [--style ascii|mac|win|material] [--mode dark|light]
@@ -65,7 +88,10 @@ fn window(args: &[String]) -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["--render", input, out] => headless(input, out),
+        ["--render", input, out] => headless(input, out, None),
+        ["--render", input, out, doc] => headless(input, out, Some(doc)),
+        ["--watch", folder, out] => watch(folder, out, None),
+        ["--watch", folder, out, doc] => watch(folder, out, Some(doc)),
         _ => window(&args),
     };
     match result {

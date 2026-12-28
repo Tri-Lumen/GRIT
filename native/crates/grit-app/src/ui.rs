@@ -7,7 +7,7 @@ use crate::panels::{self, Brush};
 use crate::prefs::Prefs;
 use crate::theme::{self, color};
 use crate::widgets::{self, choose, section, slider, toggle};
-use crate::{canvas, project, source};
+use crate::{batch, canvas, project, source};
 use egui::{Color32, Key, TextureHandle, TextureOptions, Ui};
 use grit_ascii::{Config, ExportSettings, Look, ViewMode};
 use grit_doc::{Combine, Document, Frame as RenderFrame, Kind, Layer, Part, Renderer, Shape};
@@ -31,6 +31,16 @@ pub struct Options {
     pub demo: bool,
     pub screenshot: Option<PathBuf>,
 }
+
+#[derive(Clone, Copy, PartialEq)]
+enum Compare {
+    Off,
+    Before,
+    Split,
+}
+
+/// What the session file holds: the stack, the picture and the snapshots.
+type SessionState = (Document, Option<PathBuf>, Vec<project::Snapshot>);
 
 struct Request {
     src: Arc<Image>,
@@ -197,7 +207,11 @@ pub struct App {
     time: f32,
     playing: bool,
     last_tick: Instant,
-    compare: bool,
+    compare: Compare,
+    divider: f32,
+    snapshots: Vec<project::Snapshot>,
+    /// A layer copied with "Copy", ready to paste.
+    copied: Option<Layer>,
 
     tx: Sender<Request>,
     rx: Receiver<Rendered>,
@@ -218,7 +232,8 @@ pub struct App {
     preset: Option<OutputPreset>,
     fps: f64,
     seconds: f64,
-    jpeg_quality: u8,
+    recipe: batch::Recipe,
+    watching: Option<Arc<AtomicBool>>,
     events: (Sender<Event>, Receiver<Event>),
     exporting: Option<Exporting>,
 
@@ -226,7 +241,7 @@ pub struct App {
     file: Option<PathBuf>,
     saved: Document,
     /// The last session written to disk, and when.
-    session: (Option<(Document, Option<PathBuf>)>, Instant),
+    session: (Option<SessionState>, Instant),
 
     screenshot: Option<PathBuf>,
     frames: u32,
@@ -317,7 +332,10 @@ impl App {
             time: 0.0,
             playing: false,
             last_tick: Instant::now(),
-            compare: false,
+            compare: Compare::Off,
+            divider: 0.5,
+            snapshots: Vec::new(),
+            copied: None,
             tx,
             rx,
             busy: false,
@@ -336,7 +354,8 @@ impl App {
             preset: None,
             fps: 30.0,
             seconds: 5.0,
-            jpeg_quality: 90,
+            recipe: Default::default(),
+            watching: None,
             events: channel(),
             exporting: None,
             file: None,
@@ -410,6 +429,7 @@ impl App {
     fn replace_document(&mut self, doc: Document) {
         self.doc = doc;
         self.history = History::new(&self.doc);
+        self.snapshots.clear();
         self.selected = self.doc.layers.len().saturating_sub(1);
         self.mask_part = None;
     }
@@ -419,6 +439,7 @@ impl App {
             Ok(p) => {
                 self.saved = p.doc.clone();
                 self.replace_document(p.doc);
+                self.snapshots = p.snapshots;
                 self.file = Some(path.to_owned());
                 self.status = format!("Opened {}", path.display());
                 match p.source {
@@ -437,7 +458,7 @@ impl App {
             rfd::FileDialog::new().add_filter("GRIT document", &[project::EXT]).set_file_name("untitled.grit").save_file()
         });
         let Some(path) = chosen else { return };
-        match project::save(&path, &project::to_text(&self.doc, self.source_path())) {
+        match project::save(&path, &project::to_text(&self.doc, self.source_path(), &self.snapshots)) {
             Ok(()) => {
                 self.status = format!("Saved {}", path.display());
                 self.saved = self.doc.clone();
@@ -450,13 +471,14 @@ impl App {
     fn restore_session(&mut self, ctx: &egui::Context) {
         let Some(last) = project::session_path().and_then(|p| project::load(&p).ok()) else { return };
         self.replace_document(last.doc);
+        self.snapshots = last.snapshots;
         if let Some(s) = last.source.filter(|s| s.is_file() && !has_ext(s, &[project::EXT])) {
             self.open(ctx, &s);
         }
     }
 
     fn session_is_current(&self) -> bool {
-        self.session.0.as_ref().is_some_and(|(doc, source)| *doc == self.doc && source.as_deref() == self.source_path())
+        self.session.0.as_ref().is_some_and(|(doc, source, shots)| *doc == self.doc && source.as_deref() == self.source_path() && *shots == self.snapshots)
     }
 
     /// Keeps the work in progress, so closing the window loses nothing.
@@ -466,8 +488,8 @@ impl App {
         }
         let Some(path) = project::session_path() else { return };
         self.session.1 = Instant::now();
-        match project::save(&path, &project::to_text(&self.doc, self.source_path())) {
-            Ok(()) => self.session.0 = Some((self.doc.clone(), self.source_path().map(Path::to_path_buf))),
+        match project::save(&path, &project::to_text(&self.doc, self.source_path(), &self.snapshots)) {
+            Ok(()) => self.session.0 = Some((self.doc.clone(), self.source_path().map(Path::to_path_buf), self.snapshots.clone())),
             Err(e) => self.status = format!("Could not keep the session: {e}"),
         }
     }
@@ -485,7 +507,7 @@ impl App {
     fn save_still(&mut self, ext: &str) {
         let Some(path) = rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("grit.{ext}")).save_file() else { return };
         let (src, doc, time, gpu) = (self.src.clone(), self.doc.clone(), self.time, self.prefs.use_gpu);
-        let quality = self.jpeg_quality;
+        let quality = self.recipe.quality;
         let tx = self.events.0.clone();
         std::thread::spawn(move || {
             let mut r = Renderer::default();
@@ -509,7 +531,7 @@ impl App {
             return;
         }
         let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
-        let (doc, gpu) = (self.doc.clone(), self.prefs.use_gpu);
+        let (doc, gpu, recipe) = (self.doc.clone(), self.prefs.use_gpu, self.recipe.clone());
         let tx = self.events.0.clone();
         self.status = format!("Exporting {} images…", paths.len());
         std::thread::spawn(move || {
@@ -517,14 +539,8 @@ impl App {
             r.use_gpu = gpu;
             let mut failed = Vec::new();
             for (n, path) in paths.iter().enumerate() {
-                let stem = path.file_stem().map_or_else(|| "image".into(), |s| s.to_string_lossy().into_owned());
-                let out = folder.join(format!("{:03}-{stem}-grit.png", n + 1));
-                let done = source::load(path).and_then(|img| {
-                    let image = r.render(&img, n as u64 + 1, &doc, Default::default(), None).image;
-                    grit_input::save_png(&out, &image)
-                });
-                if let Err(e) = done {
-                    failed.push(format!("{stem}: {e}"));
+                if let Err(e) = batch::render_file(&mut r, path, &folder, &doc, &recipe, n as u64 + 1) {
+                    failed.push(format!("{}: {e}", path.display()));
                 }
             }
             let ok = paths.len() - failed.len();
@@ -537,8 +553,34 @@ impl App {
         });
     }
 
+    /// Renders whatever arrives in a folder with the current layers.
+    fn start_watching(&mut self) {
+        let Some(folder) = rfd::FileDialog::new().set_title("Folder to watch").pick_folder() else { return };
+        let Some(out) = rfd::FileDialog::new().set_title("Where to save results").pick_folder() else { return };
+        if folder == out {
+            self.status = "Choose a different folder for the results.".into();
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.watching = Some(cancel.clone());
+        let (doc, gpu, recipe) = (self.doc.clone(), self.prefs.use_gpu, self.recipe.clone());
+        let tx = self.events.0.clone();
+        self.status = format!("Watching {}", folder.display());
+        std::thread::spawn(move || {
+            batch::watch(&folder, &out, &doc, &recipe, gpu, &cancel, |r| {
+                let _ = tx.send(Event::Saved(r.map(|p| format!("Saved {}", p.display()))));
+            });
+        });
+    }
+
+    /// `ext` of "" writes numbered PNG frames into a folder.
     fn export_clip(&mut self, ext: &str) {
-        let Some(out) = rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("grit.{ext}")).save_file() else { return };
+        let chosen = if ext.is_empty() {
+            rfd::FileDialog::new().pick_folder().map(|f| f.join("grit-frames"))
+        } else {
+            rfd::FileDialog::new().add_filter(ext, &[ext]).set_file_name(format!("grit.{ext}")).save_file()
+        };
+        let Some(out) = chosen else { return };
         let clip = Clip {
             input: match &self.video {
                 Some(p) => Input::Video(p.clone()),
@@ -708,8 +750,10 @@ impl App {
             if ui.add_enabled(self.history.at + 1 < self.history.entries.len(), egui::Button::new("Redo")).clicked() {
                 self.undo(true);
             }
-            if ui.selectable_label(self.compare, "Compare").clicked() {
-                self.compare = !self.compare;
+            for (mode, name, hint) in [(Compare::Before, "Before", "Show the original"), (Compare::Split, "Split", "Original on the left; drag the divider")] {
+                if ui.selectable_label(self.compare == mode, name).on_hover_text(hint).clicked() {
+                    self.compare = if self.compare == mode { Compare::Off } else { mode };
+                }
             }
             if let Some(name) = self.file.as_ref().and_then(|f| f.file_name()) {
                 let dot = if self.doc == self.saved { "" } else { " ●" };
@@ -758,6 +802,32 @@ impl App {
                     self.mask_part = None;
                 }
             });
+        });
+        section(ui, "Snapshots", false, |ui| {
+            if ui.button("+ Keep current").clicked() && self.snapshots.len() < 40 {
+                let name = format!("Version {}", self.snapshots.len() + 1);
+                self.snapshots.push((name, self.doc.clone()));
+            }
+            let (mut restore, mut delete) = (None, None);
+            for (i, (name, doc)) in self.snapshots.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    if ui.selectable_label(*doc == self.doc, "▶").on_hover_text("Restore").clicked() {
+                        restore = Some(i);
+                    }
+                    ui.add(egui::TextEdit::singleline(name).desired_width(130.0).char_limit(80));
+                    if ui.small_button("×").on_hover_text("Delete").clicked() {
+                        delete = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = restore {
+                self.doc = self.snapshots[i].1.clone();
+                self.selected = self.selected.min(self.doc.layers.len().saturating_sub(1));
+                self.mask_part = None;
+            }
+            if let Some(i) = delete {
+                self.snapshots.remove(i);
+            }
         });
         section(ui, "History", true, |ui| {
             let mut go = None;
@@ -823,6 +893,25 @@ impl App {
                 }
                 self.mask_part = None;
             }
+            ui.horizontal(|ui| {
+                let current = self.doc.layers.get(self.selected);
+                if ui.add_enabled(current.is_some(), egui::Button::new("Copy")).on_hover_text("Copy this layer").clicked() {
+                    self.copied = current.cloned();
+                }
+                let mut add = None;
+                if ui.add_enabled(self.copied.is_some(), egui::Button::new("Paste")).on_hover_text("Add the copied layer above").clicked() {
+                    add = self.copied.clone();
+                }
+                if ui.add_enabled(current.is_some(), egui::Button::new("Duplicate")).clicked() {
+                    add = current.cloned();
+                }
+                if let Some(layer) = add {
+                    let at = (self.selected + 1).min(self.doc.layers.len());
+                    self.doc.layers.insert(at, layer);
+                    self.selected = at;
+                    self.mask_part = None;
+                }
+            });
             if let Some(layer) = self.doc.layers.get_mut(self.selected) {
                 ui.separator();
                 slider(ui, "Opacity", &mut layer.opacity, 0.0..=1.0);
@@ -840,9 +929,27 @@ impl App {
                     }
                 }
             });
-            slider(ui, "JPEG quality", &mut self.jpeg_quality, 1.0..=100.0);
+            slider(ui, "JPEG quality", &mut self.recipe.quality, 1.0..=100.0);
+            ui.separator();
+            let kinds = ["png", "jpg", "webp", "tiff"].map(|e| (e, e.to_uppercase()));
+            choose(ui, "Batch format", &mut self.recipe.ext, &kinds);
+            slider(ui, "Longest edge (0: full)", &mut self.recipe.max_edge, 0.0..=8192.0);
             if ui.button("Batch: all open images").clicked() {
                 self.batch();
+            }
+            match &self.watching {
+                Some(cancel) => {
+                    if ui.button("Stop watching").clicked() {
+                        cancel.store(true, Ordering::Relaxed);
+                        self.watching = None;
+                        self.status = "Stopped watching.".into();
+                    }
+                }
+                None => {
+                    if ui.button("Watch a folder…").clicked() {
+                        self.start_watching();
+                    }
+                }
             }
         });
         section(ui, "Video and audio", false, |ui| {
@@ -892,6 +999,14 @@ impl App {
                     }
                     if ui.button("Export GIF").clicked() {
                         self.export_clip("gif");
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("ProRes (alpha)").clicked() {
+                        self.export_clip("mov");
+                    }
+                    if ui.button("PNG frames").clicked() {
+                        self.export_clip("");
                     }
                 });
             }
@@ -1047,7 +1162,7 @@ impl eframe::App for App {
                 self.status = w;
             }
         }
-        if self.compare && self.source_texture.as_ref().is_none_or(|(id, _)| *id != self.source_id) {
+        if self.compare != Compare::Off && self.source_texture.as_ref().is_none_or(|(id, _)| *id != self.source_id) {
             self.source_texture = Some((self.source_id, texture(&ctx, "source", &self.src)));
         }
 
@@ -1094,19 +1209,21 @@ impl eframe::App for App {
             egui::ScrollArea::vertical().show(ui, |ui| self.right(ui));
         });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(color(t.stage))).show(ui, |ui| {
-            let shown = match (&self.source_texture, self.compare) {
-                (Some((_, s)), true) => Some(s),
+            let original = self.source_texture.as_ref().map(|(_, s)| s);
+            let shown = match self.compare {
+                Compare::Before => original,
                 _ => self.texture.as_ref(),
             };
             if let Some(tex) = shown {
-                let part = self.mask_part.filter(|_| !self.compare);
+                let split = original.filter(|_| self.compare == Compare::Split).map(|s| (s, &mut self.divider));
+                let part = self.mask_part.filter(|_| self.compare == Compare::Off);
                 let shape = self
                     .doc
                     .layers
                     .get_mut(self.selected)
                     .and_then(|l| l.mask.parts.get_mut(part?))
                     .map(|p| &mut p.shape);
-                canvas::show(ui, tex, shape, self.brush, &self.src);
+                canvas::show(ui, tex, split, shape, self.brush, &self.src);
             }
         });
 
