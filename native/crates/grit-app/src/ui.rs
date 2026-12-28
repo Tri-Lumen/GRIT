@@ -3,6 +3,7 @@
 
 use crate::export::{self, Audio, Clip, Input};
 use crate::onboarding::Onboarding;
+use crate::update::Updater;
 use crate::panels::{self, Brush};
 use crate::prefs::Prefs;
 use crate::theme::{self, color};
@@ -206,6 +207,7 @@ pub struct App {
     morph: Morph,
     fonts_for: Option<Style>,
     onboarding: Option<Onboarding>,
+    updater: Updater,
 
     doc: Document,
     selected: usize,
@@ -338,6 +340,7 @@ impl App {
             morph: Morph::new(tokens),
             fonts_for: None,
             onboarding: first_run.then(|| Onboarding::new(0)),
+            updater: Updater::default(),
             selected: doc.layers.len() - 1,
             mask_part: options.demo.then_some(0),
             brush: Brush::default(),
@@ -389,6 +392,9 @@ impl App {
             shot: channel(),
             prefs,
         };
+        if persist && !first_run && app.prefs.update_check {
+            app.updater.check(&ctx);
+        }
         if persist && !options.demo {
             app.restore_session(&ctx);
         }
@@ -840,6 +846,11 @@ impl App {
                 if ui.button("Settings").clicked() {
                     self.onboarding = Some(Onboarding::new(0));
                 }
+                if let Some(v) = self.updater.available() {
+                    if ui.button(format!("Update {v}")).clicked() {
+                        self.onboarding = Some(Onboarding::new(3));
+                    }
+                }
                 if ui.button("Export PNG").clicked() {
                     self.save_still("png");
                 }
@@ -1239,6 +1250,7 @@ impl eframe::App for App {
             self.open(&ctx, file.path());
         }
         self.handle_events();
+        self.updater.poll();
         if self.exporting.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -1338,7 +1350,7 @@ impl eframe::App for App {
 
         if let Some(mut onboarding) = self.onboarding.take() {
             let before = self.prefs.clone();
-            if onboarding.show(&ctx, &mut self.prefs) {
+            if onboarding.show(&ctx, &mut self.prefs, &mut self.updater) {
                 self.prefs.onboarded = true;
             } else {
                 self.onboarding = Some(onboarding);

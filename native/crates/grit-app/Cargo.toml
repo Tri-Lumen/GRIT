@@ -6,6 +6,7 @@ repository.workspace = true
 version.workspace = true
 
 [dependencies]
+grit-update = { path = "../grit-update" }
 grit-share = { path = "../grit-share" }
 grit-live = { path = "../grit-live" }
 grit-anim = { path = "../grit-anim" }

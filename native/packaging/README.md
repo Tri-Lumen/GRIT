@@ -96,3 +96,20 @@ bash packaging/linux/build-appimage.sh target/release/grit-app /tmp/licenses 0.1
 
 A `.deb` built locally requires the glibc of the machine that built it; CI
 builds on Ubuntu 22.04.
+
+## Releases and the updater
+
+Pushing a tag `vX.Y.Z` attaches the installers and `SHA256SUMS` to the release.
+The app downloads an update only if that list is signed with the project's
+Ed25519 key. To set the key up once, on your own computer:
+
+    openssl genpkey -algorithm ed25519 -out grit-update.pem
+    openssl pkey -in grit-update.pem -pubout -outform DER | tail -c 32 | base64
+
+Put the second command's output in `crates/grit-update/release-key.pub` and
+commit it. Put the whole of `grit-update.pem` in the repository secret
+`UPDATE_SIGNING_KEY`, keep a copy offline and never commit it. Without a key the
+app only says that a new version exists and links to it. Losing the key means
+users have to install one release by hand.
+
+The native app's first tag must be above its current version (0.1.0).

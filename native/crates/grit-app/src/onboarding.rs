@@ -1,5 +1,6 @@
 //! First launch: pick a style, see what the hardware offers, add extras.
 
+use crate::update::Updater;
 use crate::prefs::Prefs;
 use crate::theme::color;
 use crate::widgets::{tabs, toggle, tokens};
@@ -48,7 +49,7 @@ impl Onboarding {
     }
 
     /// Returns true when the user has finished.
-    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Prefs) -> bool {
+    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut Prefs, updater: &mut Updater) -> bool {
         if let Ok(h) = self.pending.try_recv() {
             self.hardware = Some(h);
         } else if self.hardware.is_none() {
@@ -117,6 +118,11 @@ impl Onboarding {
                 }
                 _ => {
                     toggle(ui, "Use the graphics processor when it can help", &mut prefs.use_gpu);
+                    ui.add_space(10.0);
+                    toggle(ui, "Check for updates when GRIT starts", &mut prefs.update_check);
+                    ui.colored_label(muted, "This asks GitHub for the latest release. Nothing about you or your pictures is sent.");
+                    updater.show(ui, muted);
+                    ui.add_space(10.0);
                     ui.colored_label(muted, "You can reopen this from Settings.");
                 }
             }

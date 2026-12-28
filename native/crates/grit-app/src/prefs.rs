@@ -12,11 +12,13 @@ pub struct Prefs {
     pub use_gpu: bool,
     /// Subject detection offered in masks.
     pub detection: bool,
+    /// Ask GitHub for a newer release at launch. Off unless chosen.
+    pub update_check: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { onboarded: false, style: Style::Ascii, dark: None, use_gpu: true, detection: true }
+        Self { onboarded: false, style: Style::Ascii, dark: None, use_gpu: true, detection: true, update_check: false }
     }
 }
 
@@ -41,11 +43,12 @@ impl Prefs {
             Some(false) => "light",
         };
         format!(
-            "onboarded={}\nstyle={}\nmode={dark}\ngpu={}\ndetection={}\n",
+            "onboarded={}\nstyle={}\nmode={dark}\ngpu={}\ndetection={}\nupdates={}\n",
             self.onboarded,
             style_key(self.style),
             self.use_gpu,
-            self.detection
+            self.detection,
+            self.update_check
         )
     }
 
@@ -60,6 +63,7 @@ impl Prefs {
                 "mode" => p.dark = (value != "system").then_some(value == "dark"),
                 "gpu" => p.use_gpu = flag.unwrap_or(p.use_gpu),
                 "detection" => p.detection = flag.unwrap_or(p.detection),
+                "updates" => p.update_check = flag.unwrap_or(p.update_check),
                 _ => {}
             }
         }
@@ -97,7 +101,7 @@ mod tests {
     fn round_trips_and_ignores_damage() {
         for style in Style::ALL {
             for dark in [None, Some(true), Some(false)] {
-                let p = Prefs { onboarded: true, style, dark, use_gpu: false, detection: false };
+                let p = Prefs { onboarded: true, style, dark, use_gpu: false, detection: false, update_check: true };
                 assert_eq!(Prefs::from_text(&p.to_text()), p);
             }
         }

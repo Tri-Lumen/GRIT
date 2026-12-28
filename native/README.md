@@ -34,6 +34,7 @@ Linux also needs `libxkbcommon-x11-0` and a Vulkan or GL driver.
 | `grit-print` | Spot-colour separations, pen-plotter vectors, palette files |
 | `grit-live` | Camera, microphone, MIDI and OSC input |
 | `grit-share` | Spout, Syphon and virtual-camera output |
+| `grit-update` | Signed updates from GitHub releases |
 | `grit-ofx` | OpenFX plugin for video editors |
 | `grit-app` | The window and the clip exporter |
 
