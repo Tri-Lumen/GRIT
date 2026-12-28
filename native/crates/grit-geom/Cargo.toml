@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 grit-types = { path = "../grit-types" }
 spade = "2.15.1"
 tiny-skia = "0.12.0"

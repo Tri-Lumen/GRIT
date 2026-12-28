@@ -7,7 +7,7 @@
 use grit_types::{BlendMode, Point, Rgba};
 
 /// Toggle, opacity, blend mode and ink colour shared by every layer.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LayerStyle {
     pub enabled: bool,
     /// 0..=1
@@ -33,7 +33,7 @@ impl LayerStyle {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AnalysisSettings {
     /// Long edge of the working copy used for edge detection, in pixels.
     pub max_edge: u32,
@@ -48,7 +48,7 @@ pub struct AnalysisSettings {
     pub min_spacing: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum NodeShape {
     #[default]
     Circle,
@@ -59,7 +59,7 @@ pub enum NodeShape {
     Mixed,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NodeSettings {
     pub style: LayerStyle,
     pub shape: NodeShape,
@@ -75,7 +75,7 @@ pub struct NodeSettings {
     pub stroke: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum LinkMode {
     #[default]
     Proximity,
@@ -86,7 +86,7 @@ pub enum LinkMode {
     Hybrid,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LinkSettings {
     pub style: LayerStyle,
     pub mode: LinkMode,
@@ -96,7 +96,7 @@ pub struct LinkSettings {
     pub weight: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AnchorSettings {
     pub style: LayerStyle,
     pub arcs: bool,
@@ -107,7 +107,7 @@ pub struct AnchorSettings {
     pub weight: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ChainSettings {
     pub style: LayerStyle,
     /// Clamped to 3..=15.
@@ -123,7 +123,7 @@ pub struct ChainSettings {
     pub center: Option<Point>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LabelSettings {
     pub style: LayerStyle,
     pub count: usize,
@@ -131,7 +131,7 @@ pub struct LabelSettings {
     pub size: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum GridKind {
     #[default]
     Measure,
@@ -140,7 +140,7 @@ pub enum GridKind {
     Data,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GridSettings {
     pub style: LayerStyle,
     pub kind: GridKind,
@@ -152,14 +152,14 @@ pub struct GridSettings {
     pub weight: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum StudioMode {
     #[default]
     Isolines,
     Engraving,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StudioSettings {
     pub style: LayerStyle,
     pub mode: StudioMode,
@@ -172,7 +172,7 @@ pub struct StudioSettings {
     pub weight: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum MotionMode {
     #[default]
     Off,
@@ -186,7 +186,7 @@ pub enum MotionMode {
     GlitchSlice,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MotionSettings {
     pub mode: MotionMode,
     /// Cycles per unit of `time`.
@@ -208,7 +208,7 @@ pub struct AudioLevels {
     pub beat: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GeomSettings {
     pub seed: u64,
     pub analysis: AnalysisSettings,

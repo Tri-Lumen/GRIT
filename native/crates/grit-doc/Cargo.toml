@@ -4,6 +4,8 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
 grit-types = { path = "../grit-types" }
 grit-core = { path = "../grit-core" }
 grit-fx = { path = "../grit-fx" }

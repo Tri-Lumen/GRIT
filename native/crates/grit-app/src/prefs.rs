@@ -66,7 +66,7 @@ impl Prefs {
         p
     }
 
-    fn path() -> Option<PathBuf> {
+    pub fn path() -> Option<PathBuf> {
         let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
         let base = if cfg!(windows) {
             var("APPDATA")?

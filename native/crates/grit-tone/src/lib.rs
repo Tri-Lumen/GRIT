@@ -46,7 +46,7 @@ impl Histogram {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Levels {
     /// Input black and white points, 0..=255.
     pub black: f32,
@@ -74,7 +74,8 @@ impl Levels {
 
 /// A tone curve through control points in 0..=1, kept sorted by x.
 /// Interpolation is monotone cubic, so it never overshoots between points.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "Vec<[f32; 2]>", into = "Vec<[f32; 2]>")]
 pub struct Curve {
     points: Vec<[f32; 2]>,
 }
@@ -82,6 +83,29 @@ pub struct Curve {
 impl Default for Curve {
     fn default() -> Self {
         Self { points: vec![[0.0, 0.0], [1.0, 1.0]] }
+    }
+}
+
+/// Rebuilt point by point, so a damaged file cannot make an invalid curve.
+impl From<Vec<[f32; 2]>> for Curve {
+    fn from(points: Vec<[f32; 2]>) -> Self {
+        if points.len() < 2 {
+            return Self::default();
+        }
+        let mut curve = Self { points: Vec::new() };
+        for [x, y] in points.into_iter().take(64) {
+            curve.insert(x, y);
+        }
+        if curve.points.len() < 2 {
+            return Self::default();
+        }
+        curve
+    }
+}
+
+impl From<Curve> for Vec<[f32; 2]> {
+    fn from(c: Curve) -> Self {
+        c.points
     }
 }
 
@@ -172,7 +196,7 @@ fn unit(v: f32) -> f32 {
 }
 
 /// Levels first, then the per-channel curves, then the master curve.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Tone {
     pub levels: Levels,
     pub master: Curve,

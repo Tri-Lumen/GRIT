@@ -3,7 +3,7 @@ use crate::util::{hash, luma, mix, unit};
 use grit_types::Image;
 use rayon::prelude::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SourceTreatment {
     #[default]
     Original,
@@ -13,7 +13,7 @@ pub enum SourceTreatment {
     Duotone,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SourceSettings {
     pub treatment: SourceTreatment,
     pub palette: Palette,
@@ -37,7 +37,7 @@ impl Default for SourceSettings {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ScanlineSettings {
     /// Darkening of the dark half of each line pair, 0 (off) ..=1.
     pub strength: f32,
@@ -53,7 +53,7 @@ impl Default for ScanlineSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GrainSettings {
     /// 0 (off) ..=1. Re-seeded 24 times per second of `time`.
     pub amount: f32,

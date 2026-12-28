@@ -34,7 +34,7 @@ impl Image {
 pub type Rgba = [u8; 4];
 pub type Point = [f32; 2];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BlendMode {
     #[default]
     Normal,

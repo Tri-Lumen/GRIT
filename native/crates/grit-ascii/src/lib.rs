@@ -48,7 +48,7 @@ pub fn charsets() -> &'static [Charset] {
     tables::CHARSETS
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AsciiColor {
     /// One ink colour, `afg`.
     #[default]
@@ -75,7 +75,7 @@ impl AsciiColor {
 }
 
 /// The ASCII-only controls. Field docs give the HTML control id where it differs.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AsciiSettings {
     /// `acols`
     pub cols: f64,

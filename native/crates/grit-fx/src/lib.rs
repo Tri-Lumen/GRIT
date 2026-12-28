@@ -26,7 +26,7 @@ pub use source::{GrainSettings, ScanlineSettings, SourceSettings, SourceTreatmen
 use grit_types::Image;
 
 /// All effect settings. `Default` leaves the source byte-for-byte unchanged.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FxSettings {
     pub seed: u64,
     pub source: SourceSettings,

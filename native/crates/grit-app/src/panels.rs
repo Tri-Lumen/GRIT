@@ -5,7 +5,7 @@ use crate::widgets::{choose, colour, pick, section, slider, tabs, toggle, tokens
 use egui::{Color32, Sense, Stroke, Ui};
 use grit_ascii::{AsciiColor, AsciiSettings};
 use grit_core::{Distance, Effect, HtShape, Mode, PalMap, RampCurve, Settings, Temporal};
-use grit_doc::{Combine, Kind, Layer, Mask, Part, Shape};
+use grit_doc::{Combine, DetectSettings, Kind, Layer, Mask, Part, Shape};
 use grit_fx::{CurtainDirection, FxSettings, MemoryProgram, PortraitTreatment, SourceTreatment, PALETTES};
 use grit_geom::{GeomSettings, GridKind, LayerStyle, LinkMode, MotionMode, NodeShape, StudioMode};
 use grit_tone::{Histogram, Tone};
@@ -294,6 +294,7 @@ fn print_effects(ui: &mut Ui, fx: &mut FxSettings) {
     section(ui, "Portrait window", false, |ui| {
         let p = &mut fx.portrait;
         toggle(ui, "Enabled", &mut p.enabled);
+        toggle(ui, "Follow face", &mut p.track_face);
         pick(ui, "Treatment", &mut p.treatment, &[PortraitTreatment::Halftone, PortraitTreatment::Engrave, PortraitTreatment::Source]);
         slider(ui, "Width", &mut p.width, 0.1..=0.7);
         slider(ui, "Backdrop blur", &mut p.backdrop_blur, 0.0..=1.0);
@@ -314,6 +315,20 @@ fn element<T>(ui: &mut Ui, name: &str, settings: &mut T, style: fn(&mut T) -> &m
         }
         body(ui, settings);
     });
+}
+
+fn detection(ui: &mut Ui, d: &mut DetectSettings) {
+    toggle(ui, "Faces", &mut d.faces);
+    toggle(ui, "Face mesh", &mut d.mesh);
+    toggle(ui, "Body pose", &mut d.skeleton);
+    toggle(ui, "Objects", &mut d.objects);
+    toggle(ui, "Scores", &mut d.labels);
+    let mut rgb = [d.color[0], d.color[1], d.color[2]];
+    if colour(ui, "Ink", &mut rgb) {
+        d.color = [rgb[0], rgb[1], rgb[2], d.color[3]];
+    }
+    slider(ui, "Line width", &mut d.width, 0.0..=12.0);
+    ui.colored_label(color(tokens(ui).muted), "Models run on this computer. Width 0 is automatic.");
 }
 
 fn geometry(ui: &mut Ui, g: &mut GeomSettings) {
@@ -389,6 +404,7 @@ pub fn layer_controls(ui: &mut Ui, layer: &mut Layer, source: &grit_types::Image
         Kind::Ascii(s, a) => ascii(ui, s, a),
         Kind::Print(fx) => print_effects(ui, fx),
         Kind::Geometry(g) => geometry(ui, g),
+        Kind::Detect(d) => section(ui, "Detection", true, |ui| detection(ui, d)),
     }
 }
 

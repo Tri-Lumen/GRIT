@@ -5,6 +5,7 @@ mod export;
 mod onboarding;
 mod panels;
 mod prefs;
+mod project;
 mod source;
 mod theme;
 mod ui;

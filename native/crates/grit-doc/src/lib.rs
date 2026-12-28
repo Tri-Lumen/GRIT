@@ -4,21 +4,23 @@
 //! The canvas starts at the source size. The first dither or ASCII layer sets
 //! the size from there up (grid × cell), so its cells are never resampled.
 
+mod file;
 mod mask;
 
+pub use file::{from_json, to_json};
 pub use mask::{Combine, Mask, Part, Shape, Stroke};
 
 use grit_ascii::AsciiSettings;
 use grit_core::{Mode, Settings};
-use grit_detect::{Detector, Wanted};
-use grit_fx::FxSettings;
+use grit_detect::{Detections, Detector, OverlayStyle, Wanted};
+use grit_fx::{FocusRect, FxSettings};
 use grit_geom::{Analysis, AnalysisSettings, AudioLevels, GeomSettings};
 use grit_tone::Tone;
 use grit_types::{BlendMode, Image};
 
 const MAX_EDGE: u32 = 8192;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     /// Levels and curves.
     Adjust(Tone),
@@ -28,6 +30,48 @@ pub enum Kind {
     /// Source treatment and print effects.
     Print(FxSettings),
     Geometry(GeomSettings),
+    /// Boxes, face mesh and skeletons drawn over what the models find.
+    Detect(DetectSettings),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DetectSettings {
+    pub faces: bool,
+    pub mesh: bool,
+    pub skeleton: bool,
+    pub objects: bool,
+    pub labels: bool,
+    pub color: [u8; 4],
+    /// Stroke width in pixels; 0 picks one from the picture size.
+    pub width: f32,
+}
+
+impl Default for DetectSettings {
+    fn default() -> Self {
+        Self { faces: true, mesh: false, skeleton: false, objects: false, labels: true, color: [255, 230, 0, 255], width: 0.0 }
+    }
+}
+
+impl DetectSettings {
+    fn wanted(self) -> Wanted {
+        Wanted { faces: self.faces, mesh: self.mesh, segmentation: false, pose: self.skeleton, objects: self.objects }
+    }
+
+    fn style(self) -> OverlayStyle {
+        OverlayStyle {
+            mesh: self.mesh,
+            skeleton: self.skeleton,
+            faces: self.faces,
+            objects: self.objects,
+            labels: self.labels,
+            mesh_color: self.color,
+            skeleton_color: self.color,
+            face_color: self.color,
+            object_color: self.color,
+            width: self.width,
+            ..OverlayStyle::default()
+        }
+    }
 }
 
 impl Kind {
@@ -39,22 +83,24 @@ impl Kind {
             Kind::Ascii(..) => "ASCII",
             Kind::Print(_) => "Print effects",
             Kind::Geometry(_) => "Geometry",
+            Kind::Detect(_) => "Detection",
         }
     }
 
     /// One of each, with starting values.
-    pub fn all() -> [Kind; 5] {
+    pub fn all() -> [Kind; 6] {
         [
             Kind::Adjust(Tone::default()),
             Kind::Dither(Settings::default()),
             Kind::Ascii(Settings::default(), AsciiSettings::default()),
             Kind::Print(FxSettings::default()),
             Kind::Geometry(GeomSettings::default()),
+            Kind::Detect(DetectSettings::default()),
         ]
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Layer {
     pub name: String,
     pub visible: bool,
@@ -78,7 +124,7 @@ impl Layer {
 }
 
 /// Bottom layer first.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Document {
     pub layers: Vec<Layer>,
 }
@@ -123,11 +169,20 @@ pub struct Renderer {
     geometry: Vec<(Key, Analysis)>,
     detector: Option<Detector>,
     subject: Option<(u64, (u32, u32), Vec<u8>)>,
+    found: Vec<(Found, Detections)>,
+}
+
+/// What a set of detections was made from.
+#[derive(Clone, PartialEq)]
+struct Found {
+    source: u64,
+    size: (u32, u32),
+    wanted: [bool; 4],
 }
 
 impl Default for Renderer {
     fn default() -> Self {
-        Self { use_gpu: true, used_gpu: false, warning: None, gpu: None, geometry: Vec::new(), detector: None, subject: None }
+        Self { use_gpu: true, used_gpu: false, warning: None, gpu: None, geometry: Vec::new(), detector: None, subject: None, found: Vec::new() }
     }
 }
 
@@ -175,18 +230,9 @@ impl Renderer {
                 return Some(m.clone());
             }
         }
-        if self.detector.is_none() {
-            match Detector::new() {
-                Ok(d) => self.detector = Some(d),
-                Err(e) => {
-                    self.warning = Some(format!("Subject detection is unavailable: {e}"));
-                    return None;
-                }
-            }
-        }
         let sized = grit_core::resize(source, size.0, size.1);
         let wanted = Wanted { faces: false, mesh: false, segmentation: true, pose: false, objects: false };
-        match self.detector.as_ref()?.detect(&sized, wanted) {
+        match self.detector()?.detect(&sized, wanted) {
             Ok(found) => {
                 let mask = found.mask?;
                 self.subject = Some((source_id, size, mask.clone()));
@@ -197,6 +243,48 @@ impl Renderer {
                 None
             }
         }
+    }
+
+    fn detector(&mut self) -> Option<&Detector> {
+        if self.detector.is_none() {
+            match Detector::new() {
+                Ok(d) => self.detector = Some(d),
+                Err(e) => self.warning = Some(format!("Detection is unavailable: {e}")),
+            }
+        }
+        self.detector.as_ref()
+    }
+
+    fn detections(&mut self, source: &Image, source_id: u64, size: (u32, u32), wanted: Wanted) -> Option<Detections> {
+        let key = Found { source: source_id, size, wanted: [wanted.faces, wanted.mesh, wanted.pose, wanted.objects] };
+        if let Some((_, d)) = self.found.iter().find(|(k, _)| *k == key) {
+            return Some(d.clone());
+        }
+        let sized = grit_core::resize(source, size.0, size.1);
+        match self.detector()?.detect(&sized, wanted) {
+            Ok(found) => {
+                self.found.retain(|(k, _)| k.source == source_id && k.size == size);
+                self.found.truncate(3);
+                self.found.push((key, found.clone()));
+                Some(found)
+            }
+            Err(e) => {
+                self.warning = Some(format!("Detection failed: {e}"));
+                None
+            }
+        }
+    }
+
+    /// The largest face, for a portrait window that follows it.
+    fn face_focus(&mut self, source: &Image, source_id: u64, size: (u32, u32)) -> Option<FocusRect> {
+        let wanted = Wanted { faces: true, mesh: false, segmentation: false, pose: false, objects: false };
+        let found = self.detections(source, source_id, size, wanted)?;
+        found
+            .faces
+            .iter()
+            .map(|f| f.rect)
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .map(|r| FocusRect { x: r.x, y: r.y, width: r.w, height: r.h })
     }
 
     /// `source_id` must change whenever `source` does. `show_mask` asks for the
@@ -252,7 +340,16 @@ impl Renderer {
                         grit_core::resize(&out, canvas.width, canvas.height)
                     }
                 }
+                Kind::Print(fx) if fx.portrait.enabled && fx.portrait.track_face => {
+                    let mut fx = fx.clone();
+                    fx.portrait.focus = self.face_focus(source, source_id, (canvas.width, canvas.height));
+                    grit_fx::apply(&canvas, &fx, frame.time)
+                }
                 Kind::Print(fx) => grit_fx::apply(&canvas, fx, frame.time),
+                Kind::Detect(d) => match self.detections(source, source_id, (canvas.width, canvas.height), d.wanted()) {
+                    Some(found) => grit_geom::composite(&canvas, &grit_detect::overlay(&found, d.style()), 1.0),
+                    None => canvas.clone(),
+                },
                 Kind::Geometry(geom) => {
                     let key = Key {
                         source: source_id,
@@ -305,15 +402,25 @@ impl Renderer {
         Output { image: canvas, mask }
     }
 
-    /// Vector output of the visible geometry layers, or `None` if there are none.
+    /// Vector output of the visible geometry and detection layers, or `None`
+    /// if there are none.
     pub fn svg(&mut self, source: &Image, doc: &Document, time: f32) -> Option<String> {
-        let geom = doc.layers.iter().rev().find_map(|l| match &l.kind {
-            Kind::Geometry(g) if l.visible => Some(g),
-            _ => None,
-        })?;
-        let a = grit_geom::analyze(source, geom);
-        let drawn = grit_geom::layers(&a, geom, time, AudioLevels::default());
-        Some(grit_geom::to_svg(&drawn, source.width, source.height))
+        let mut drawn = Vec::new();
+        for (index, layer) in doc.layers.iter().enumerate().filter(|(_, l)| l.visible) {
+            match &layer.kind {
+                Kind::Geometry(g) => drawn.extend(grit_geom::layers(&grit_geom::analyze(source, g), g, time, AudioLevels::default())),
+                Kind::Detect(d) => {
+                    let size = (source.width, source.height);
+                    if let Some(found) = self.detections(source, u64::MAX - index as u64, size, d.wanted()) {
+                        drawn.extend(grit_detect::overlay(&found, d.style()));
+                    }
+                    // exports are one-off, so nothing is kept under the stand-in id
+                    self.found.clear();
+                }
+                _ => {}
+            }
+        }
+        (!drawn.is_empty()).then(|| grit_geom::to_svg(&drawn, source.width, source.height))
     }
 }
 

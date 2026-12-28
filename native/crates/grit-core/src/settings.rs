@@ -7,7 +7,7 @@ use crate::palette::Rgb;
 macro_rules! keyed_enum {
     ($(#[$m:meta])* $name:ident { $($v:ident = $k:literal),+ $(,)? }) => {
         $(#[$m])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
         pub enum $name { $($v),+ }
         impl $name {
             pub const ALL: &'static [$name] = &[$($name::$v),+];
@@ -70,7 +70,7 @@ impl Effect {
 }
 
 /// Everything that affects the pixels of a render.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Settings {
     pub mode: Mode,
     /// `colormode == "mono"` in the HTML.

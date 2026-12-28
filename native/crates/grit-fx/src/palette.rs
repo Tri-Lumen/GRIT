@@ -1,6 +1,6 @@
 /// Three-colour scheme used by the programs, the portrait window and the
 /// hybrid / duotone source treatments.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Palette {
     pub ink: [u8; 3],
     pub paper: [u8; 3],

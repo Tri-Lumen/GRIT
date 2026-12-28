@@ -130,3 +130,45 @@ fn subject_masks_run_the_bundled_model() {
     assert_eq!(r.warning, None);
     assert_eq!(out.mask.map(|m| m.len()), Some(320 * 240));
 }
+
+#[test]
+fn documents_round_trip() {
+    let mut doc = Document { layers: Kind::all().into_iter().map(Layer::new).collect() };
+    let mut tone = Tone::default();
+    tone.master.insert(0.25, 0.6);
+    doc.layers[0].kind = Kind::Adjust(tone);
+    doc.layers[1].mask = Mask { parts: Shape::all().into_iter().map(|shape| Part { combine: Combine::Intersect, shape }).collect(), invert: true };
+    doc.layers[1].blend = BlendMode::Screen;
+    doc.layers[3].opacity = 0.25;
+    doc.layers[4].visible = false;
+    assert_eq!(from_json(&to_json(&doc)).unwrap(), doc);
+}
+
+#[test]
+fn old_partial_and_hostile_documents() {
+    let partial = r#"{"grit":1,"layers":[{"kind":{"Dither":{"cols":64}}},{"kind":{"Ascii":[{},{"cols":1e12}]}},
+        {"kind":{"Adjust":{"master":[]}},"opacity":9}]}"#;
+    let doc = from_json(partial).unwrap();
+    let Kind::Dither(s) = &doc.layers[0].kind else { panic!() };
+    assert_eq!((s.cols, s.cell), (64.0, Settings::default().cell));
+    let Kind::Ascii(_, a) = &doc.layers[1].kind else { panic!() };
+    assert_eq!(a.cols, 800.0);
+    assert_eq!(doc.layers[2].opacity, 1.0);
+    let Kind::Adjust(t) = &doc.layers[2].kind else { panic!() };
+    assert!(t.is_identity());
+    for bad in ["", "[]", "{}", r#"{"grit":9,"layers":[]}"#, r#"{"grit":1,"layers":[{}]}"#, r#"{"grit":1,"layers":[{"kind":{"Nope":{}}}]}"#] {
+        assert!(from_json(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn detection_layers_run_and_draw_nothing_on_an_empty_picture() {
+    let blank = Image::filled(320, 240, [90, 90, 90, 255]);
+    let all = DetectSettings { mesh: true, skeleton: true, objects: true, ..DetectSettings::default() };
+    let doc = Document { layers: vec![Layer::new(Kind::Detect(all))] };
+    let mut r = cpu();
+    let out = r.render(&blank, 1, &doc, Frame::default(), None);
+    assert_eq!(r.warning, None);
+    assert_eq!(out.image, blank);
+    assert!(r.svg(&blank, &doc, 0.0).is_none_or(|s| !s.contains("<path")));
+}

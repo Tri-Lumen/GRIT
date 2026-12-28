@@ -4,7 +4,7 @@
 
 use grit_types::Image;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Combine {
     #[default]
     Add,
@@ -12,7 +12,7 @@ pub enum Combine {
     Intersect,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stroke {
     pub points: Vec<[f32; 2]>,
     pub radius: f32,
@@ -21,7 +21,7 @@ pub struct Stroke {
     pub erase: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     /// Full at `from`, fading to nothing at `to`.
     Linear { from: [f32; 2], to: [f32; 2] },
@@ -59,14 +59,14 @@ impl Shape {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Part {
     pub combine: Combine,
     pub shape: Shape,
 }
 
 /// No parts means everywhere.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Mask {
     pub parts: Vec<Part>,
     pub invert: bool,

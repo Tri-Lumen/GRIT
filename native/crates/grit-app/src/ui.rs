@@ -7,7 +7,7 @@ use crate::panels::{self, Brush};
 use crate::prefs::Prefs;
 use crate::theme::{self, color};
 use crate::widgets::{self, choose, section, slider, toggle};
-use crate::{canvas, source};
+use crate::{canvas, project, source};
 use egui::{Color32, Key, TextureHandle, TextureOptions, Ui};
 use grit_ascii::{Config, ExportSettings, Look, ViewMode};
 use grit_doc::{Combine, Document, Frame as RenderFrame, Kind, Layer, Part, Renderer, Shape};
@@ -222,6 +222,12 @@ pub struct App {
     events: (Sender<Event>, Receiver<Event>),
     exporting: Option<Exporting>,
 
+    /// The `.grit` file in use, and the stack as it was last saved there.
+    file: Option<PathBuf>,
+    saved: Document,
+    /// The last session written to disk, and when.
+    session: (Option<(Document, Option<PathBuf>)>, Instant),
+
     screenshot: Option<PathBuf>,
     frames: u32,
     shot: (Sender<Arc<egui::ColorImage>>, Receiver<Arc<egui::ColorImage>>),
@@ -333,11 +339,17 @@ impl App {
             jpeg_quality: 90,
             events: channel(),
             exporting: None,
+            file: None,
+            saved: Document::default(),
+            session: (None, Instant::now()),
             screenshot: options.screenshot,
             frames: 0,
             shot: channel(),
             prefs,
         };
+        if persist && !options.demo {
+            app.restore_session(&ctx);
+        }
         if let Some(p) = options.open {
             app.open(&ctx, &p);
         }
@@ -367,6 +379,9 @@ impl App {
         if has_ext(path, &AUDIO) {
             return self.open_audio(path.to_owned());
         }
+        if has_ext(path, &[project::EXT]) {
+            return self.open_project(ctx, path);
+        }
         match self.load_item(Some(path)) {
             Ok(()) => {
                 let found = self.items.iter().position(|i| i.path.as_deref() == Some(path));
@@ -382,8 +397,78 @@ impl App {
     fn open_dialog(&mut self, ctx: &egui::Context) {
         let mut types: Vec<&str> = grit_input::extensions().to_vec();
         types.extend(VIDEO);
-        for p in rfd::FileDialog::new().add_filter("Images and video", &types).pick_files().unwrap_or_default() {
+        types.push(project::EXT);
+        for p in rfd::FileDialog::new().add_filter("Images, video and documents", &types).pick_files().unwrap_or_default() {
             self.open(ctx, &p);
+        }
+    }
+
+    fn source_path(&self) -> Option<&Path> {
+        self.items.get(self.current).and_then(|i| i.path.as_deref())
+    }
+
+    fn replace_document(&mut self, doc: Document) {
+        self.doc = doc;
+        self.history = History::new(&self.doc);
+        self.selected = self.doc.layers.len().saturating_sub(1);
+        self.mask_part = None;
+    }
+
+    fn open_project(&mut self, ctx: &egui::Context, path: &Path) {
+        match project::load(path) {
+            Ok(p) => {
+                self.saved = p.doc.clone();
+                self.replace_document(p.doc);
+                self.file = Some(path.to_owned());
+                self.status = format!("Opened {}", path.display());
+                match p.source {
+                    Some(s) if has_ext(&s, &[project::EXT]) => {}
+                    Some(s) if s.is_file() => self.open(ctx, &s),
+                    Some(s) => self.status = format!("Opened the layers; the picture {} is missing.", s.display()),
+                    None => {}
+                }
+            }
+            Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
+        }
+    }
+
+    fn save_project(&mut self, choose_name: bool) {
+        let chosen = self.file.clone().filter(|_| !choose_name).or_else(|| {
+            rfd::FileDialog::new().add_filter("GRIT document", &[project::EXT]).set_file_name("untitled.grit").save_file()
+        });
+        let Some(path) = chosen else { return };
+        match project::save(&path, &project::to_text(&self.doc, self.source_path())) {
+            Ok(()) => {
+                self.status = format!("Saved {}", path.display());
+                self.saved = self.doc.clone();
+                self.file = Some(path);
+            }
+            Err(e) => self.status = format!("Save failed: {e}"),
+        }
+    }
+
+    fn restore_session(&mut self, ctx: &egui::Context) {
+        let Some(last) = project::session_path().and_then(|p| project::load(&p).ok()) else { return };
+        self.replace_document(last.doc);
+        if let Some(s) = last.source.filter(|s| s.is_file() && !has_ext(s, &[project::EXT])) {
+            self.open(ctx, &s);
+        }
+    }
+
+    fn session_is_current(&self) -> bool {
+        self.session.0.as_ref().is_some_and(|(doc, source)| *doc == self.doc && source.as_deref() == self.source_path())
+    }
+
+    /// Keeps the work in progress, so closing the window loses nothing.
+    fn keep_session(&mut self, now: bool) {
+        if !self.persist || self.session_is_current() || (!now && self.session.1.elapsed() < Duration::from_secs(3)) {
+            return;
+        }
+        let Some(path) = project::session_path() else { return };
+        self.session.1 = Instant::now();
+        match project::save(&path, &project::to_text(&self.doc, self.source_path())) {
+            Ok(()) => self.session.0 = Some((self.doc.clone(), self.source_path().map(Path::to_path_buf))),
+            Err(e) => self.status = format!("Could not keep the session: {e}"),
         }
     }
 
@@ -406,7 +491,7 @@ impl App {
             let mut r = Renderer::default();
             r.use_gpu = gpu;
             let result = match path.extension().and_then(|e| e.to_str()) {
-                Some("svg") => r.svg(&src, &doc, time).ok_or("there is no geometry layer to export".into()).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
+                Some("svg") => r.svg(&src, &doc, time).ok_or("there is no geometry or detection layer to export".into()).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
                 Some(kind @ ("txt" | "html")) => ascii_text(&src, &doc, kind).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
                 _ => {
                     let image = r.render(&src, 1, &doc, RenderFrame { time, ..Default::default() }, None).image;
@@ -613,6 +698,10 @@ impl App {
             if ui.button("Open").clicked() {
                 self.open_dialog(&ui.ctx().clone());
             }
+            if ui.button("Save").on_hover_text("Save layers and masks (.grit). Shift: choose a new file").clicked() {
+                let choose_name = ui.input(|i| i.modifiers.shift);
+                self.save_project(choose_name);
+            }
             if ui.add_enabled(self.history.at > 0, egui::Button::new("Undo")).clicked() {
                 self.undo(false);
             }
@@ -621,6 +710,10 @@ impl App {
             }
             if ui.selectable_label(self.compare, "Compare").clicked() {
                 self.compare = !self.compare;
+            }
+            if let Some(name) = self.file.as_ref().and_then(|f| f.file_name()) {
+                let dot = if self.doc == self.saved { "" } else { " ●" };
+                ui.colored_label(color(t.muted), format!("{}{dot}", name.to_string_lossy()));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Settings").clicked() {
@@ -660,6 +753,7 @@ impl App {
                 }
                 if ui.button("Reset").clicked() {
                     self.doc = Document::default();
+                    self.file = None;
                     self.selected = 0;
                     self.mask_part = None;
                 }
@@ -920,6 +1014,10 @@ fn ascii_text(src: &Image, doc: &Document, kind: &str) -> Result<String, String>
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self) {
+        self.keep_session(true);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.restyle(&ctx);
@@ -963,6 +1061,16 @@ impl eframe::App for App {
             }
             if redo {
                 self.undo(true);
+            }
+            let (save, save_as) = ctx.input(|i| {
+                let s = i.modifiers.command && i.key_pressed(Key::S);
+                (s && !i.modifiers.shift, s && i.modifiers.shift)
+            });
+            if save || save_as {
+                self.save_project(save_as);
+            }
+            if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::O)) {
+                self.open_dialog(&ctx);
             }
         }
 
@@ -1017,6 +1125,10 @@ impl eframe::App for App {
         }
 
         self.record_history(&ctx);
+        self.keep_session(false);
+        if self.persist && !self.session_is_current() {
+            ctx.request_repaint_after(Duration::from_secs(3));
+        }
         self.send_render();
         self.take_screenshot(&ctx);
     }

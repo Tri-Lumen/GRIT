@@ -7,7 +7,7 @@ use crate::util::{hash, luma, mix, mix_rgb, rand, unit};
 use grit_types::Image;
 use rayon::prelude::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MemoryProgram {
     /// Binary cell field.
     #[default]
@@ -18,7 +18,7 @@ pub enum MemoryProgram {
     GlyphCloud,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MemorySettings {
     pub enabled: bool,
     pub program: MemoryProgram,

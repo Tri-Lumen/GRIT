@@ -4,7 +4,7 @@ use crate::util::{gradient, luma, mix, rand, unit};
 use grit_types::Image;
 use rayon::prelude::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CurtainDirection {
     #[default]
     Down,
@@ -12,7 +12,7 @@ pub enum CurtainDirection {
     Both,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CurtainSettings {
     pub enabled: bool,
     pub direction: CurtainDirection,

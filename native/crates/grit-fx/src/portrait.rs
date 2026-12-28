@@ -6,7 +6,7 @@ use crate::util::{luma_plane, mix_rgb, unit};
 use grit_types::Image;
 use rayon::prelude::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PortraitTreatment {
     #[default]
     Halftone,
@@ -16,7 +16,7 @@ pub enum PortraitTreatment {
 }
 
 /// Region of interest in source pixels, e.g. a detected face.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FocusRect {
     pub x: f32,
     pub y: f32,
@@ -24,11 +24,13 @@ pub struct FocusRect {
     pub height: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PortraitSettings {
     pub enabled: bool,
     /// Sets the window centre and aspect ratio. `None` centres a 4:5 window.
     pub focus: Option<FocusRect>,
+    /// Ask the host to set `focus` to the largest detected face.
+    pub track_face: bool,
     pub treatment: PortraitTreatment,
     /// Window width as a share of image width, clamped to 0.1..=0.7.
     pub width: f32,
@@ -44,6 +46,7 @@ impl Default for PortraitSettings {
         Self {
             enabled: false,
             focus: None,
+            track_face: false,
             treatment: PortraitTreatment::Halftone,
             width: 0.36,
             backdrop_blur: 0.5,
