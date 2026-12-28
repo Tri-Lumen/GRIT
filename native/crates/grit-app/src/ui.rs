@@ -7,6 +7,7 @@ use crate::panels::{self, Brush};
 use crate::prefs::Prefs;
 use crate::theme::{self, color};
 use crate::widgets::{self, choose, section, slider, toggle};
+use crate::live::Live;
 use crate::motion::{self, Motion};
 use crate::{batch, canvas, project, source};
 use egui::{Color32, Key, TextureHandle, TextureOptions, Ui};
@@ -229,6 +230,7 @@ pub struct App {
     timeline: Timeline,
     motion: Motion,
     animator: Animator,
+    live: Live,
 
     tx: Sender<Request>,
     rx: Receiver<Rendered>,
@@ -356,6 +358,7 @@ impl App {
             timeline: Timeline::default(),
             motion: Motion::default(),
             animator: Animator::default(),
+            live: Live::default(),
             tx,
             rx,
             busy: false,
@@ -585,8 +588,14 @@ impl App {
         if self.timeline.is_empty() {
             return self.doc.clone();
         }
-        let audio = self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time));
-        self.animator.apply(&self.doc, &self.timeline, self.time, &export::signals(audio))
+        let mut signals = export::signals(self.levels());
+        signals.controls = self.live.controls.clone();
+        self.animator.apply(&self.doc, &self.timeline, self.time, &signals)
+    }
+
+    /// The microphone when it is on, else the loaded audio file.
+    fn levels(&self) -> grit_geom::AudioLevels {
+        self.live.levels().unwrap_or_else(|| self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time)))
     }
 
     fn batch(&mut self) {
@@ -1110,6 +1119,7 @@ impl App {
         section(ui, "Animation", false, |ui| {
             motion::controls(ui, &mut self.motion, &mut self.timeline, &self.doc, self.selected, &mut self.time);
         });
+        section(ui, "Live input", false, |ui| self.live.controls_ui(ui));
         self.output_controls(ui);
     }
 
@@ -1164,8 +1174,8 @@ impl App {
         // one request in flight at a time, so a slider drag cannot queue up a backlog
         let doc = if self.busy { return } else { self.now() };
         let want = (self.source_id, doc.clone(), self.time, show, self.prefs.use_gpu);
-        if self.sent.as_ref() != Some(&want) {
-            let audio = self.audio.as_ref().map_or_else(Default::default, |(_, a)| export::levels(a, self.time));
+        if self.sent.as_ref() != Some(&want) || self.live.levels().is_some() {
+            let audio = self.levels();
             let req = Request { src: self.src.clone(), source_id: self.source_id, doc, time: self.time, audio, show_mask: show, use_gpu: self.prefs.use_gpu };
             if self.tx.send(req).is_ok() {
                 self.busy = true;
@@ -1231,6 +1241,15 @@ impl eframe::App for App {
         self.handle_events();
         if self.exporting.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
+        }
+
+        if let Some(frame) = self.live.poll() {
+            self.video = None;
+            self.set_source(frame);
+        }
+        // motion, oscillators and live inputs move on their own clock
+        if self.live.active() {
+            ctx.request_repaint_after(Duration::from_millis(33));
         }
 
         let now = Instant::now();

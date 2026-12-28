@@ -3,6 +3,7 @@
 mod batch;
 mod canvas;
 mod export;
+mod live;
 mod motion;
 mod onboarding;
 mod panels;
