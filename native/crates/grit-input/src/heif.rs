@@ -459,9 +459,9 @@ fn decode_tiles(tiles: &[Tile], filter: &str, opts: &Options) -> Result<Vec<Rgba
         // PNM frames carry their own size, so the output needs no guessing.
         let pixels: u64 = part.iter().map(|t| u64::from(t.width) * u64::from(t.height)).sum();
         let format = if part[0].codec == Codec::Hevc { "hevc" } else { "ivf" };
-        let args = [
-            "-vf", filter, "-fps_mode", "passthrough", "-f", "image2pipe", "-c:v", "ppm", "pipe:1",
-        ];
+        // No frame rate option: its name differs between ffmpeg versions, and
+        // evenly timed input is neither dropped nor repeated.
+        let args = ["-vf", filter, "-f", "image2pipe", "-c:v", "ppm", "pipe:1"];
         // Coded pictures are padded to block sizes, so leave some headroom.
         let max_pixels = opts.max_pixels.clamp(1 << 22, i32::MAX as u64).to_string();
         let input = ["-max_pixels", &max_pixels, "-f", format, "-i", "pipe:0"];
