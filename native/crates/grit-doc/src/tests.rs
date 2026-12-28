@@ -172,3 +172,16 @@ fn detection_layers_run_and_draw_nothing_on_an_empty_picture() {
     assert_eq!(out.image, blank);
     assert!(r.svg(&blank, &doc, 0.0).is_none_or(|s| !s.contains("<path")));
 }
+
+#[test]
+fn print_layers_render_at_canvas_size() {
+    for kind in [Kind::Separation(Default::default()), Kind::Plot(Default::default())] {
+        let doc = Document { layers: vec![Layer::new(kind)] };
+        let mut r = cpu();
+        let out = r.render(&source(), 1, &doc, Frame::default(), None).image;
+        assert_eq!(r.warning, None);
+        assert_eq!((out.width, out.height), (320, 240));
+        assert_ne!(out, source());
+        assert_eq!(r.below(&source(), &doc, 0, Frame::default()), source());
+    }
+}

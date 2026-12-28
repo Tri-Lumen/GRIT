@@ -16,6 +16,7 @@ pub mod jsm;
 /// Shared with `grit-gpu`; not a stable API.
 #[doc(hidden)]
 pub mod ordered;
+mod ostromoukhov;
 mod palette;
 mod quantize;
 mod resize;
@@ -37,7 +38,8 @@ pub use settings::{Distance, Effect, HtShape, Mode, PalMap, RampCurve, Settings,
 pub fn algorithms() -> Vec<(String, &'static str)> {
     let ed = tables::KERNELS
         .iter()
-        .map(|k| (format!("ed:{}", k.key), k.name));
+        .map(|k| (format!("ed:{}", k.key), k.name))
+        .chain([quantize::OSTROMOUKHOV].map(|(k, name)| (format!("ed:{k}"), name)));
     let ord = tables::ORDERED
         .iter()
         .map(|o| (format!("ord:{}", o.0), o.1));

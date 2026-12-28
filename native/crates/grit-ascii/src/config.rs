@@ -164,6 +164,8 @@ impl Config {
             "afg" => a.afg = value.into(),
             "abg" => a.abg = value.into(),
             "atrans" => put!(a.atrans, flag),
+            "edges" => put!(a.edges, flag),
+            "edgeamt" => put!(a.edgeamt, num),
             "oscale" => {
                 put!(e.oscale, num);
                 a.scale = round(e.oscale).clamp(1.0, 64.0) as u32;
@@ -303,6 +305,12 @@ pub fn to_json(c: &Config) -> String {
         ("vloop", e.vloop),
     ] {
         put(k, json!(v));
+    }
+    // native only, so left out of untouched settings to match the HTML tool's
+    let d = AsciiSettings::default();
+    if (a.edges, a.edgeamt) != (d.edges, d.edgeamt) {
+        put("edges", json!(a.edges));
+        put("edgeamt", json!(a.edgeamt.to_string()));
     }
     if let Some(p) = &s.extracted {
         put("extracted", json!(p));

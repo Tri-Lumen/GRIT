@@ -79,3 +79,29 @@ fn upscale_repeats_pixels() {
         }
     }
 }
+
+#[test]
+fn ostromoukhov_tracks_tone() {
+    let s = Settings {
+        algo: "ed:ostro".into(),
+        cols: 128.0,
+        ..Settings::default()
+    };
+    // the default palette is two-tone, so every pixel is one of two colours
+    let out = process(&gradient(128, 64), &s);
+    let mut lit = [0u32; 8];
+    for y in 0..64 {
+        for x in 0..128 {
+            let p = out.get(x, y);
+            let p = [p[0], p[1], p[2]];
+            assert!(p == s.c0 || p == s.c1, "{p:?}");
+            lit[x as usize / 16] += u32::from(p == s.c1);
+        }
+    }
+    assert!(lit.windows(2).all(|w| w[0] < w[1]), "{lit:?}");
+    let fs = Settings {
+        algo: "ed:fs".into(),
+        ..s.clone()
+    };
+    assert_ne!(out, process(&gradient(128, 64), &fs));
+}

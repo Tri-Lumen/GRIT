@@ -8,6 +8,7 @@ use grit_core::{Distance, Effect, HtShape, Mode, PalMap, RampCurve, Settings, Te
 use grit_doc::{Combine, DetectSettings, Kind, Layer, Mask, Part, Shape};
 use grit_fx::{CurtainDirection, FxSettings, MemoryProgram, PortraitTreatment, SourceTreatment, PALETTES};
 use grit_geom::{GeomSettings, GridKind, LayerStyle, LinkMode, MotionMode, NodeShape, StudioMode};
+use grit_print::{DotShape, Ink, PlotSettings, PlotStyle, Screening, SepSettings};
 use grit_tone::{Histogram, Tone};
 use grit_types::BlendMode;
 
@@ -178,6 +179,68 @@ fn palette_controls(ui: &mut Ui, s: &mut Settings) {
         slider(ui, "Levels", &mut s.levels, 2.0..=16.0);
         slider(ui, "Depth", &mut s.depth, 0.0..=8.0);
         slider(ui, "Colours", &mut s.ncol, 2.0..=32.0);
+        ui.horizontal(|ui| {
+            if ui.button("Import…").on_hover_text("Hex list, GIMP .gpl, Adobe .ase or .pal").clicked() {
+                import_palette(ui, s);
+            }
+            if ui.button("Export…").clicked() {
+                export_palette(ui, s);
+            }
+        });
+        let problem = ui.data(|d| d.get_temp::<String>(egui::Id::unique("palette problem")));
+        if let Some(p) = problem {
+            ui.colored_label(color(tokens(ui).muted), p);
+        }
+    });
+}
+
+fn import_palette(ui: &mut Ui, s: &mut Settings) {
+    let Some(path) = rfd::FileDialog::new().add_filter("Palettes", &["hex", "txt", "gpl", "ase", "pal"]).pick_file() else { return };
+    let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+    let loaded = if size > grit_print::palette::MAX_BYTES as u64 {
+        Err("the file is too large".to_owned())
+    } else {
+        std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| grit_print::palette::parse(&b).map_err(|e| e.to_string()))
+    };
+    let problem = match loaded {
+        Ok(p) if !p.colors.is_empty() => {
+            s.extracted = Some(p.colors.iter().map(|c| c.rgb).collect());
+            s.palette = "custom".into();
+            s.mono = false;
+            None
+        }
+        Ok(_) => Some("Import failed: no colours in the file.".to_owned()),
+        Err(e) => Some(format!("Import failed: {e}")),
+    };
+    note(ui, problem);
+}
+
+fn export_palette(ui: &mut Ui, s: &Settings) {
+    use grit_print::palette::{Format, Palette, Swatch};
+    let mut dialog = rfd::FileDialog::new().set_file_name("palette.gpl");
+    for f in Format::ALL {
+        dialog = dialog.add_filter(f.extension().to_uppercase(), &[f.extension()]);
+    }
+    let Some(path) = dialog.save_file() else { return };
+    let format = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .and_then(|e| Format::ALL.into_iter().find(|f| f.extension().eq_ignore_ascii_case(e)))
+        .unwrap_or(Format::Gpl);
+    let colors = grit_core::current_palette(s).into_iter().enumerate().map(|(i, rgb)| Swatch { name: format!("Colour {}", i + 1), rgb }).collect();
+    let bytes = grit_print::palette::write(&Palette { name: "GRIT".into(), colors }, format);
+    note(ui, std::fs::write(&path, bytes).err().map(|e| format!("Export failed: {e}")));
+}
+
+fn note(ui: &Ui, problem: Option<String>) {
+    let id = egui::Id::unique("palette problem");
+    ui.data_mut(|d| match problem {
+        Some(p) => {
+            d.insert_temp(id, p);
+        }
+        None => {
+            d.remove::<String>(id);
+        }
     });
 }
 
@@ -246,6 +309,10 @@ fn ascii(ui: &mut Ui, s: &mut Settings, a: &mut AsciiSettings) {
             }
         });
         toggle(ui, "Invert ramp", &mut a.rampinv);
+        toggle(ui, "Line glyphs on edges", &mut a.edges);
+        if a.edges {
+            slider(ui, "Edge amount", &mut a.edgeamt, 0.0..=100.0);
+        }
         toggle(ui, "Transparent paper", &mut a.atrans);
         slider(ui, "Output scale", &mut a.scale, 1.0..=4.0);
     });
@@ -315,6 +382,79 @@ fn element<T>(ui: &mut Ui, name: &str, settings: &mut T, style: fn(&mut T) -> &m
         }
         body(ui, settings);
     });
+}
+
+/// The ink list shared by separations and the plotter.
+fn inks(ui: &mut Ui, inks: &mut Vec<Ink>, least: usize) {
+    let mut delete = None;
+    let many = inks.len() > least;
+    for (i, ink) in inks.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.color_edit_button_srgb(&mut ink.color);
+            ui.add(egui::TextEdit::singleline(&mut ink.name).desired_width(160.0).char_limit(40));
+            if many && ui.small_button("×").on_hover_text("Remove ink").clicked() {
+                delete = Some(i);
+            }
+        });
+    }
+    if let Some(i) = delete {
+        inks.remove(i);
+    }
+    if inks.len() < grit_print::MAX_INKS && ui.button("+ Ink").clicked() {
+        inks.push(Ink::new(format!("Ink {}", inks.len() + 1), [0, 150, 90]));
+    }
+}
+
+fn separations(ui: &mut Ui, s: &mut SepSettings) {
+    inks(ui, &mut s.inks, 2);
+    ui.horizontal(|ui| {
+        ui.colored_label(color(tokens(ui).muted), "Paper");
+        ui.color_edit_button_srgb(&mut s.paper);
+    });
+    let halftone = Screening::Halftone { cell: 6.0, angle: 0.0, shape: DotShape::Round };
+    let dither = Screening::Dither { algo: "ed:fs".into() };
+    let mut which = match s.screening {
+        Screening::Continuous => 0,
+        Screening::Halftone { .. } => 1,
+        Screening::Dither { .. } => 2,
+    };
+    if choose(ui, "Screening", &mut which, &[(0, "Continuous".into()), (1, "Halftone".into()), (2, "Dither".into())]) {
+        s.screening = [Screening::Continuous, halftone, dither][which].clone();
+    }
+    match &mut s.screening {
+        Screening::Continuous => {}
+        Screening::Halftone { cell, angle, shape } => {
+            pick(ui, "Dot", shape, &[DotShape::Round, DotShape::Square, DotShape::Line]);
+            slider(ui, "Dot period", cell, 2.0..=40.0);
+            slider(ui, "Angle", angle, 0.0..=90.0);
+        }
+        Screening::Dither { algo } => {
+            let all: Vec<(String, String)> = grit_core::algorithms().into_iter().map(|a| (a.0, a.1.to_owned())).collect();
+            choose(ui, "Algorithm", algo, &all);
+        }
+    }
+    slider(ui, "Ink economy", &mut s.ink_economy, 0.0..=1.0);
+    slider(ui, "Misregistration", &mut s.registration, 0.0..=20.0);
+    slider(ui, "Seed", &mut s.seed, 0.0..=999.0);
+}
+
+fn plotter(ui: &mut Ui, p: &mut PlotSettings) {
+    pick(ui, "Style", &mut p.style, &[PlotStyle::Hatch, PlotStyle::CrossHatch, PlotStyle::Stipple, PlotStyle::Contour]);
+    inks(ui, &mut p.inks, 1);
+    ui.horizontal(|ui| {
+        ui.colored_label(color(tokens(ui).muted), "Paper");
+        ui.color_edit_button_srgb(&mut p.paper);
+    });
+    slider(ui, "Width (mm)", &mut p.width_mm, 50.0..=1000.0);
+    slider(ui, "Margin (mm)", &mut p.margin_mm, 0.0..=50.0);
+    slider(ui, "Pen (mm)", &mut p.pen_mm, 0.1..=2.0);
+    slider(ui, "Spacing (mm)", &mut p.spacing_mm, 0.3..=6.0);
+    slider(ui, "Angle", &mut p.angle_deg, 0.0..=180.0);
+    if p.style == PlotStyle::Contour {
+        slider(ui, "Levels", &mut p.contour_levels, 1.0..=32.0);
+    }
+    slider(ui, "Ink economy", &mut p.ink_economy, 0.0..=1.0);
+    toggle(ui, "Shorten pen travel", &mut p.optimize);
 }
 
 fn detection(ui: &mut Ui, d: &mut DetectSettings) {
@@ -405,6 +545,8 @@ pub fn layer_controls(ui: &mut Ui, layer: &mut Layer, source: &grit_types::Image
         Kind::Print(fx) => print_effects(ui, fx),
         Kind::Geometry(g) => geometry(ui, g),
         Kind::Detect(d) => section(ui, "Detection", true, |ui| detection(ui, d)),
+        Kind::Separation(s) => section(ui, "Separations", true, |ui| separations(ui, s)),
+        Kind::Plot(p) => section(ui, "Plotter", true, |ui| plotter(ui, p)),
     }
 }
 

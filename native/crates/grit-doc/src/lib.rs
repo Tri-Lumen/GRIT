@@ -15,6 +15,7 @@ use grit_core::{Mode, Settings};
 use grit_detect::{Detections, Detector, OverlayStyle, Wanted};
 use grit_fx::{FocusRect, FxSettings};
 use grit_geom::{Analysis, AnalysisSettings, AudioLevels, GeomSettings};
+use grit_print::{PlotSettings, SepSettings};
 use grit_tone::Tone;
 use grit_types::{BlendMode, Image};
 
@@ -32,6 +33,10 @@ pub enum Kind {
     Geometry(GeomSettings),
     /// Boxes, face mesh and skeletons drawn over what the models find.
     Detect(DetectSettings),
+    /// Spot-colour separations, shown as the overprinted sheet.
+    Separation(SepSettings),
+    /// Pen-plotter lines.
+    Plot(PlotSettings),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -84,11 +89,13 @@ impl Kind {
             Kind::Print(_) => "Print effects",
             Kind::Geometry(_) => "Geometry",
             Kind::Detect(_) => "Detection",
+            Kind::Separation(_) => "Separations",
+            Kind::Plot(_) => "Plotter",
         }
     }
 
     /// One of each, with starting values.
-    pub fn all() -> [Kind; 6] {
+    pub fn all() -> [Kind; 8] {
         [
             Kind::Adjust(Tone::default()),
             Kind::Dither(Settings::default()),
@@ -96,6 +103,8 @@ impl Kind {
             Kind::Print(FxSettings::default()),
             Kind::Geometry(GeomSettings::default()),
             Kind::Detect(DetectSettings::default()),
+            Kind::Separation(SepSettings::default()),
+            Kind::Plot(PlotSettings::default()),
         ]
     }
 }
@@ -346,6 +355,23 @@ impl Renderer {
                     grit_fx::apply(&canvas, &fx, frame.time)
                 }
                 Kind::Print(fx) => grit_fx::apply(&canvas, fx, frame.time),
+                Kind::Separation(sep) => match grit_print::render_print(&canvas, sep) {
+                    Ok(out) => out,
+                    Err(e) => {
+                        self.warning = Some(format!("Separations: {e}"));
+                        canvas.clone()
+                    }
+                },
+                Kind::Plot(plot) => match grit_print::plot(&canvas, plot) {
+                    Ok(drawing) => {
+                        let page = drawing.preview(canvas.width);
+                        grit_core::resize(&page, canvas.width, canvas.height)
+                    }
+                    Err(e) => {
+                        self.warning = Some(format!("Plotter: {e}"));
+                        canvas.clone()
+                    }
+                },
                 Kind::Detect(d) => match self.detections(source, source_id, (canvas.width, canvas.height), d.wanted()) {
                     Some(found) => grit_geom::composite(&canvas, &grit_detect::overlay(&found, d.style()), 1.0),
                     None => canvas.clone(),
@@ -400,6 +426,12 @@ impl Renderer {
         // a later layer may have changed the size since the mask was taken
         let mask = shown.and_then(|(w, size)| (size == (canvas.width, canvas.height)).then_some(w));
         Output { image: canvas, mask }
+    }
+
+    /// What layer `index` receives: the picture with only the layers under it.
+    pub fn below(&mut self, source: &Image, doc: &Document, index: usize, frame: Frame) -> Image {
+        let under = Document { layers: doc.layers[..index.min(doc.layers.len())].to_vec() };
+        self.render(source, 1, &under, frame, None).image
     }
 
     /// Vector output of the visible geometry and detection layers, or `None`

@@ -8,6 +8,7 @@
 #![allow(unknown_lints, clippy::chunks_exact_to_as_chunks)]
 
 mod config;
+mod edges;
 mod export;
 mod raster;
 mod tables;
@@ -16,6 +17,7 @@ pub use config::{
     apply_look, from_json, look, looks, to_json, Config, ExportSettings, SizeMode, ViewMode,
     SIZE_PRESETS,
 };
+pub use export::AnsiDepth;
 pub use raster::{missing_glyphs, render_grid};
 
 use grit_core::{Distance, Image, Mode, PalMap, Rgb, Settings};
@@ -104,6 +106,17 @@ pub struct AsciiSettings {
     pub atrans: bool,
     /// Whole-number output multiplier; see [`ExportSettings::scale`].
     pub scale: u32,
+    /// Draw `| / - \ _` in cells crossed by a strong edge. Ignored for braille.
+    /// Not in index.html.
+    #[serde(default)]
+    pub edges: bool,
+    /// 0..=100; higher picks up fainter edges.
+    #[serde(default = "default_edgeamt")]
+    pub edgeamt: f64,
+}
+
+fn default_edgeamt() -> f64 {
+    50.0
 }
 
 impl Default for AsciiSettings {
@@ -123,6 +136,8 @@ impl Default for AsciiSettings {
             abg: "#171717".into(),
             atrans: false,
             scale: 1,
+            edges: false,
+            edgeamt: default_edgeamt(),
         }
     }
 }
@@ -291,11 +306,15 @@ pub fn grid_sized(src: &Image, s: &Settings, a: &AsciiSettings, cols: u32, rows:
     };
     let level = |x: u32, y: u32| levels.as_ref().map_or(0, |d| d.get(x, y)[0]);
 
+    let edges = (a.edges && !braille).then(|| edges::glyphs(src, s, a, cols, rows));
     let lines = (0..rows)
         .map(|r| {
             (0..cols)
                 .map(|c| {
-                    if braille {
+                    let edge = edges.as_ref().and_then(|e| e[(r * cols + c) as usize]);
+                    if let Some(glyph) = edge {
+                        glyph
+                    } else if braille {
                         // dots 7 and 8 sit out of sequence
                         const BITS: [[u32; 4]; 2] =
                             [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];

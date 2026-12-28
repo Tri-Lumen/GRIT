@@ -3,6 +3,7 @@
 use crate::adjust::Variation;
 use crate::jsm::{self, clamp_u8, Mulberry};
 use crate::ordered::{self, Screen};
+use crate::ostromoukhov::COEFFS;
 use crate::palette::{lum, pal_lum, Rgb};
 use crate::settings::{Distance, Settings};
 use crate::tables::{Kernel, KERNELS};
@@ -122,9 +123,15 @@ fn screen(s: &Settings, angle: f64) -> Screen {
     Screen::new(angle, s.htfreq, s.htink, s.htgain, s.htshape)
 }
 
+/// `(key without the "ed:" prefix, display name)`. Not in the generated
+/// kernel table because index.html has no counterpart.
+pub(crate) const OSTROMOUKHOV: (&str, &str) = ("ostro", "Ostromoukhov");
+
 enum Algo {
     Diffuse(&'static Kernel),
     Ordered(&'static str),
+    /// Error diffusion with coefficients chosen by the input level.
+    Variable,
 }
 
 /// Unknown keys fall back to Floyd–Steinberg.
@@ -135,6 +142,9 @@ fn parse_algo(key: &str) -> Algo {
         }
     }
     let k = key.strip_prefix("ed:").unwrap_or("");
+    if k == OSTROMOUKHOV.0 {
+        return Algo::Variable;
+    }
     Algo::Diffuse(KERNELS.iter().find(|e| e.key == k).unwrap_or(&KERNELS[0]))
 }
 
@@ -190,6 +200,7 @@ pub(crate) fn dither_pixels(img: &mut Image, pal: &[Rgb], s: &Settings, o: &Opts
         }
         Algo::Diffuse(k) if k.curve => riemersma(img, &m, o),
         Algo::Diffuse(k) => diffuse(img, &m, k, o, bias),
+        Algo::Variable => ostromoukhov(img, &m, o, bias),
     }
 }
 
@@ -219,6 +230,49 @@ fn diffuse(img: &mut Image, m: &Matcher, k: &Kernel, o: &Opts, bias: f64) {
                 let q = &mut buf[ny * w + nx as usize];
                 for i in 0..3 {
                     q[i] = (f64::from(q[i]) + err[i] * f) as f32;
+                }
+            }
+        }
+    }
+    for (px, v) in img.data.chunks_exact_mut(4).zip(&buf) {
+        for i in 0..3 {
+            px[i] = clamp_u8(v[i].into());
+        }
+    }
+}
+
+/// Ostromoukhov's variable-coefficient error diffusion. Each channel takes the
+/// weights for its own input level, so gray input behaves as in the paper.
+fn ostromoukhov(img: &mut Image, m: &Matcher, o: &Opts, bias: f64) {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let mut buf: Vec<[f32; 3]> = img
+        .data
+        .chunks_exact(4)
+        .map(|p| [p[0], p[1], p[2]].map(|c| (f64::from(c) + bias) as f32))
+        .collect();
+    for y in 0..h {
+        let rev = o.serp && y & 1 == 1;
+        let ahead: i64 = if rev { -1 } else { 1 };
+        for n in 0..w {
+            let x = if rev { w - 1 - n } else { n };
+            let p = y * w + x;
+            let old = buf[p].map(f64::from);
+            let c = m.nearest(old[0], old[1], old[2]).map(f64::from);
+            buf[p] = c.map(|v| v as f32);
+            for i in 0..3 {
+                // the level comes from the input, not the error-laden value
+                let level = clamp_u8(f64::from(img.data[p * 4 + i]) + bias);
+                let taps = COEFFS[usize::from(level.min(255 - level))];
+                let sum: f64 = taps.iter().map(|&t| f64::from(t)).sum();
+                let err = (old[i] - c[i]) * o.strength;
+                let targets = [(ahead, 0), (-ahead, 1), (0, 1)];
+                for ((dx, dy), wt) in targets.into_iter().zip(taps) {
+                    let nx = x as i64 + dx;
+                    if nx < 0 || nx >= w as i64 || y + dy >= h {
+                        continue;
+                    }
+                    let q = &mut buf[(y + dy) * w + nx as usize][i];
+                    *q = (f64::from(*q) + err * f64::from(wt) / sum) as f32;
                 }
             }
         }

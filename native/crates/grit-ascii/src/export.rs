@@ -1,6 +1,6 @@
 //! Text, HTML and SVG output, matching the HTML tool's exporters.
 
-use crate::{raster::cell_size, AsciiOut, AsciiSettings, Grid};
+use crate::{hex, raster::cell_size, AsciiOut, AsciiSettings, Grid};
 use std::fmt::Write;
 
 fn esc(s: &str) -> String {
@@ -27,6 +27,38 @@ fn runs(g: &Grid, r: usize) -> Vec<(usize, String, Option<[u8; 3]>)> {
     out
 }
 
+/// Colour depth of [`Grid::ansi`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnsiDepth {
+    /// 24-bit `38;2;r;g;b`.
+    TrueColor,
+    /// The xterm 256-colour palette, `38;5;n`.
+    Indexed256,
+}
+
+/// The nearest entry of the xterm colour cube or gray ramp. Entries 0..16 are
+/// skipped because terminal themes redefine them.
+fn xterm256(c: [u8; 3]) -> u8 {
+    const STEPS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+    let dist = |p: [u8; 3]| -> u32 { (0..3).map(|i| u32::from(c[i].abs_diff(p[i])).pow(2)).sum() };
+    let cube = (0..216u8).map(|i| {
+        let at = |n: u8| STEPS[usize::from(n)];
+        (16 + i, [at(i / 36), at(i / 6 % 6), at(i % 6)])
+    });
+    let gray = (0..24u8).map(|i| (232 + i, [8 + 10 * i; 3]));
+    cube.chain(gray)
+        .min_by_key(|e| dist(e.1))
+        .map_or(16, |e| e.0)
+}
+
+/// `layer` is 38 for ink, 48 for paper.
+fn sgr(layer: u8, c: [u8; 3], depth: AnsiDepth) -> String {
+    match depth {
+        AnsiDepth::TrueColor => format!("\x1b[{layer};2;{};{};{}m", c[0], c[1], c[2]),
+        AnsiDepth::Indexed256 => format!("\x1b[{layer};5;{}m", xterm256(c)),
+    }
+}
+
 fn rgb(c: [u8; 3]) -> String {
     format!("rgb({},{},{})", c[0], c[1], c[2])
 }
@@ -34,6 +66,32 @@ fn rgb(c: [u8; 3]) -> String {
 impl Grid {
     pub fn txt(&self) -> String {
         self.lines.join("\n")
+    }
+
+    /// Text with ANSI colour escapes. Flat grids use `afg`; the paper colour
+    /// is set unless `atrans`. Every line ends with a reset, and control
+    /// characters from a custom ramp become spaces.
+    pub fn ansi(&self, a: &AsciiSettings, depth: AnsiDepth) -> String {
+        let paper = (!a.atrans).then(|| sgr(48, hex(&a.abg), depth));
+        let flat = hex(&a.afg);
+        let lines: Vec<String> = (0..self.lines.len())
+            .map(|r| {
+                let mut out = paper.clone().unwrap_or_default();
+                let mut last = String::new();
+                for (_, text, col) in runs(self, r) {
+                    // neighbouring colours can share one 256-colour index
+                    let ink = sgr(38, col.unwrap_or(flat), depth);
+                    if ink != last {
+                        out.push_str(&ink);
+                        last = ink;
+                    }
+                    out.extend(text.chars().map(|c| if c.is_control() { ' ' } else { c }));
+                }
+                out.push_str("\x1b[0m");
+                out
+            })
+            .collect();
+        lines.join("\n")
     }
 
     /// A standalone page with one span per colour run. `title` is escaped.
@@ -128,6 +186,9 @@ impl AsciiOut {
     }
     pub fn txt(&self) -> String {
         self.lines.join("\n")
+    }
+    pub fn ansi(&self, a: &AsciiSettings, depth: AnsiDepth) -> String {
+        self.grid().ansi(a, depth)
     }
     pub fn html(&self, a: &AsciiSettings, title: &str) -> String {
         self.grid().html(a, title)

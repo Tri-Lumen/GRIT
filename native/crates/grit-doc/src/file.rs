@@ -114,6 +114,11 @@ fn bound(layer: &mut Layer) {
             fx.memory.windows = fx.memory.windows.min(64);
         }
         Kind::Detect(d) => d.width = d.width.clamp(0.0, 64.0),
+        Kind::Separation(s) => {
+            s.inks.truncate(grit_print::MAX_INKS);
+            s.offsets.truncate(grit_print::MAX_INKS);
+        }
+        Kind::Plot(p) => p.inks.truncate(grit_print::MAX_INKS),
         Kind::Adjust(_) => {}
     }
 }

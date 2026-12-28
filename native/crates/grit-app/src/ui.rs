@@ -514,11 +514,42 @@ impl App {
             r.use_gpu = gpu;
             let result = match path.extension().and_then(|e| e.to_str()) {
                 Some("svg") => r.svg(&src, &doc, time).ok_or("there is no geometry or detection layer to export".into()).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
-                Some(kind @ ("txt" | "html")) => ascii_text(&src, &doc, kind).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
+                Some(kind @ ("txt" | "html" | "ans")) => ascii_text(&src, &doc, kind).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string())),
                 _ => {
                     let image = r.render(&src, 1, &doc, RenderFrame { time, ..Default::default() }, None).image;
                     grit_input::save(&path, &image, &grit_input::SaveOptions { jpeg_quality: quality })
                 }
+            };
+            let _ = tx.send(Event::Saved(result.map(|()| format!("Saved {}", path.display()))));
+        });
+    }
+
+    /// Grayscale plates or plotter SVG from the top visible layer of that kind.
+    fn save_print(&mut self, plates: bool) {
+        let found = self.doc.layers.iter().enumerate().rev().find(|(_, l)| {
+            l.visible && if plates { matches!(l.kind, Kind::Separation(_)) } else { matches!(l.kind, Kind::Plot(_)) }
+        });
+        let Some((index, layer)) = found else {
+            self.status = format!("Add a {} layer first.", if plates { "Separations" } else { "Plotter" });
+            return;
+        };
+        let path = if plates {
+            rfd::FileDialog::new().set_title("Folder for the plates").pick_folder()
+        } else {
+            rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name("plot.svg").save_file()
+        };
+        let Some(path) = path else { return };
+        let (src, doc, time, gpu, kind) = (self.src.clone(), self.doc.clone(), self.time, self.prefs.use_gpu, layer.kind.clone());
+        let tx = self.events.0.clone();
+        self.status = "Exporting…".into();
+        std::thread::spawn(move || {
+            let mut r = Renderer::default();
+            r.use_gpu = gpu;
+            let input = r.below(&src, &doc, index, RenderFrame { time, ..Default::default() });
+            let result = match kind {
+                Kind::Separation(s) => grit_print::separate(&input, &s).and_then(|sep| sep.export_plates(&path).map(drop)).map_err(|e| e.to_string()),
+                Kind::Plot(p) => grit_print::plot(&input, &p).map_err(|e| e.to_string()).and_then(|d| std::fs::write(&path, d.to_svg()).map_err(|e| e.to_string())),
+                _ => Err("not a print layer".into()),
             };
             let _ = tx.send(Event::Saved(result.map(|()| format!("Saved {}", path.display()))));
         });
@@ -923,10 +954,18 @@ impl App {
     fn output_controls(&mut self, ui: &mut Ui) {
         section(ui, "Export", false, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for ext in ["png", "jpg", "webp", "tiff", "svg", "txt", "html"] {
+                for ext in ["png", "jpg", "webp", "tiff", "svg", "txt", "html", "ans"] {
                     if ui.button(ext.to_uppercase()).clicked() {
                         self.save_still(ext);
                     }
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.button("Print plates").clicked() {
+                    self.save_print(true);
+                }
+                if ui.button("Plotter SVG").clicked() {
+                    self.save_print(false);
                 }
             });
             slider(ui, "JPEG quality", &mut self.recipe.quality, 1.0..=100.0);
@@ -1125,7 +1164,11 @@ fn ascii_text(src: &Image, doc: &Document, kind: &str) -> Result<String, String>
         })
         .ok_or("there is no ASCII layer to export")?;
     let grid = grit_ascii::grid(src, s, a);
-    Ok(if kind == "txt" { grid.txt() } else { grid.html(a, "GRIT") })
+    Ok(match kind {
+        "txt" => grid.txt(),
+        "ans" => grid.ansi(a, grit_ascii::AnsiDepth::TrueColor),
+        _ => grid.html(a, "GRIT"),
+    })
 }
 
 impl eframe::App for App {

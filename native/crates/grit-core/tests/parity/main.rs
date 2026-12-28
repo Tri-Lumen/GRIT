@@ -66,7 +66,10 @@ fn every_case_matches_the_html_tool() {
     }
     assert_eq!(off, blob.len(), "unread golden data");
     for (key, _) in algorithms() {
-        assert!(covered.contains(&key), "no golden for {key}");
+        // native only: index.html has nothing to compare against
+        if key != "ed:ostro" {
+            assert!(covered.contains(&key), "no golden for {key}");
+        }
     }
     println!("{count} image cases compared, {} failed", failed.len());
     assert!(
@@ -97,6 +100,6 @@ fn median_cut_matches() {
 
 #[test]
 fn catalogue_sizes() {
-    assert_eq!(algorithms().len(), 52);
+    assert_eq!(algorithms().len(), 53);
     assert_eq!(palettes().len(), 39);
 }
