@@ -61,11 +61,16 @@ fn bilinear(img: &Image, x: f32, y: f32) -> [f32; 3] {
 /// Sample a `size`×`size` RGB grid (0..255, row-major, interleaved) through
 /// `map`, supersampling when minifying. Outside the source is `pad`.
 pub fn sample(img: &Image, map: Affine, size: usize, pad: f32) -> Vec<f32> {
+    sample_grid(img, map, size, size, pad)
+}
+
+/// [`sample`] for a `dw`×`dh` grid.
+pub fn sample_grid(img: &Image, map: Affine, dw: usize, dh: usize, pad: f32) -> Vec<f32> {
     let n = (map.zoom().ceil() as usize).clamp(1, 6);
     let (w, h) = (img.width as f32, img.height as f32);
-    let mut out = Vec::with_capacity(size * size * 3);
-    for v in 0..size {
-        for u in 0..size {
+    let mut out = Vec::with_capacity(dw * dh * 3);
+    for v in 0..dh {
+        for u in 0..dw {
             let mut acc = [0.0f32; 3];
             for j in 0..n {
                 for i in 0..n {

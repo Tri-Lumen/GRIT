@@ -1,0 +1,11 @@
+[package]
+name = "grit-live"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-types = { path = "../grit-types" }
+grit-geom = { path = "../grit-geom" }
+grit-media = { path = "../grit-media" }
+# Linux builds need libasound2-dev (ALSA headers).
+midir = "0.11"

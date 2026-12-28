@@ -7,6 +7,7 @@
 //! Build with optimisations: tract in an unoptimised build is unusably slow.
 
 mod compose;
+mod depth;
 mod face;
 mod geom;
 mod model;
@@ -16,6 +17,8 @@ mod pose;
 mod segment;
 
 use grit_types::{Image, Point};
+
+pub use depth::{depth_model, DepthModelInfo};
 
 pub use compose::{mask_image, pixel_blocks, protect, refraction, MaskMode};
 pub use overlay::{overlay, OverlayStyle};
@@ -220,6 +223,7 @@ pub struct Detections {
 pub struct Detector {
     pub options: Options,
     models: model::Models,
+    depth: depth::Plans,
 }
 
 impl Detector {
@@ -232,13 +236,21 @@ impl Detector {
         self.models.preload()
     }
 
+    /// Monocular relative depth, one byte per source pixel, row-major,
+    /// 255 = nearest, 0 = farthest. The scale is stretched to each image's own
+    /// range, so values are not comparable between images (or video frames).
+    ///
+    /// Takes on the order of seconds: call it off the UI thread. Not part of
+    /// [`Detector::preload`]; the model is prepared on first use for each
+    /// aspect ratio and the last few are kept.
+    pub fn depth(&self, image: &Image) -> Result<Vec<u8>> {
+        check(image)?;
+        depth::estimate(&self.depth, image)
+    }
+
     pub fn detect(&self, image: &Image, wanted: Wanted) -> Result<Detections> {
         let (w, h) = (image.width, image.height);
-        anyhow::ensure!(w > 0 && h > 0, "empty image");
-        anyhow::ensure!(
-            image.data.len() == w as usize * h as usize * 4,
-            "image buffer does not match {w}x{h}"
-        );
+        check(image)?;
         let opt = &self.options;
         let mut out = Detections {
             width: w,
@@ -283,6 +295,16 @@ impl Detector {
         }
         Ok(out)
     }
+}
+
+fn check(image: &Image) -> Result<()> {
+    let (w, h) = (image.width, image.height);
+    anyhow::ensure!(w > 0 && h > 0, "empty image");
+    anyhow::ensure!(
+        image.data.len() == w as usize * h as usize * 4,
+        "image buffer does not match {w}x{h}"
+    );
+    Ok(())
 }
 
 /// Bounding box of the subject, for smart cropping: `(x, y, width, height)`.
