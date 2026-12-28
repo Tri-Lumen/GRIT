@@ -17,7 +17,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 90
+    env:
+      # thin LTO on every test binary pushed Windows past half an hour; the
+      # installers (package.yml) are still built with it
+      CARGO_PROFILE_RELEASE_LTO: 'false'
     defaults:
       run:
         working-directory: native
@@ -34,7 +38,7 @@ jobs:
         run: choco install ffmpeg -y
       - run: rustup update stable
       - run: cargo test --release --workspace
-        timeout-minutes: 30
+        timeout-minutes: 75
       - run: cargo build --release -p grit-app
       - uses: actions/upload-artifact@v4
         with:
