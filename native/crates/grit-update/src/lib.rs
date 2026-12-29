@@ -24,7 +24,7 @@ const SIGNATURE: &str = "SHA256SUMS.sig";
 const MAX_INSTALLER: u64 = 500 << 20;
 const MAX_TEXT: u64 = 1 << 20;
 
-/// Base64 of the 32-byte Ed25519 public key; empty until the project has one.
+/// Base64 of the 32-byte Ed25519 public key. An empty file disables downloads.
 const KEY: &str = include_str!("../release-key.pub");
 
 /// The version of this build: the release tag when packaged.
@@ -279,6 +279,12 @@ mod tests {
     #[ignore = "needs the network"]
     fn reaches_github() {
         check().unwrap();
+    }
+
+    #[test]
+    fn release_key_is_usable() {
+        let raw = base64::engine::general_purpose::STANDARD.decode(KEY.trim()).unwrap();
+        VerifyingKey::from_bytes(&raw.try_into().unwrap()).unwrap();
     }
 
     #[test]
