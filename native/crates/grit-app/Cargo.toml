@@ -1,0 +1,33 @@
+[package]
+name = "grit-app"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+grit-update = { path = "../grit-update" }
+grit-share = { path = "../grit-share" }
+grit-live = { path = "../grit-live" }
+grit-anim = { path = "../grit-anim" }
+grit-print = { path = "../grit-print" }
+grit-types = { path = "../grit-types" }
+
+grit-core = { path = "../grit-core" }
+grit-geom = { path = "../grit-geom" }
+grit-fx = { path = "../grit-fx" }
+grit-doc = { path = "../grit-doc" }
+grit-media = { path = "../grit-media" }
+grit-input = { path = "../grit-input" }
+grit-ascii = { path = "../grit-ascii" }
+grit-tone = { path = "../grit-tone" }
+grit-system = { path = "../grit-system" }
+grit-theme = { path = "../grit-theme" }
+eframe = "0.38.1"
+egui = "0.38.1"
+rfd = "0.18.0"
+serde_json = "1"
+
+# gives the Windows executable its icon
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

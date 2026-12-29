@@ -1,0 +1,187 @@
+name: package
+
+# Installers for the native app. Published to the release only for version tags.
+# Signing runs when the secrets listed in native/packaging/README.md exist,
+# and never on pull requests.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['native/packaging/**', '.github/workflows/package.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04 # the older the build host, the older the glibc required
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libxkbcommon-x11-0 libasound2-dev desktop-file-utils
+      - name: appimagetool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/appimagetool"
+      - name: Build
+        run: |
+          rustup update stable
+          cd native
+          export GRIT_VERSION=$(python3 packaging/version.py)
+          cargo build --release --locked -p grit-app
+      - name: Package
+        run: |
+          version=$(python3 native/packaging/version.py)
+          python3 native/packaging/licenses.py "$RUNNER_TEMP/licenses" x86_64-unknown-linux-gnu
+          for kind in deb appimage; do
+            APPIMAGETOOL="$RUNNER_TEMP/appimagetool" bash "native/packaging/linux/build-$kind.sh" \
+              native/target/release/grit-app "$RUNNER_TEMP/licenses" "$version" dist
+          done
+      - name: Smoke test the packages
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          grit-app --render testcard "$RUNNER_TEMP/deb.png"
+          appimage=$(echo ./dist/*.AppImage)
+          APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --render testcard "$RUNNER_TEMP/appimage.png"
+          test -s "$RUNNER_TEMP/deb.png" && test -s "$RUNNER_TEMP/appimage.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grit-linux-packages
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      WINDOWS_CERTIFICATE_PFX_BASE64: ${{ github.event_name != 'pull_request' && secrets.WINDOWS_CERTIFICATE_PFX_BASE64 || '' }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static # no Visual C++ redistributable needed
+        run: |
+          rustup update stable
+          $env:GRIT_VERSION = python native/packaging/version.py
+          cd native
+          cargo build --release --locked -p grit-app
+      - name: Sign the program
+        run: native/packaging/windows/sign.ps1 native/target/release/grit-app.exe
+      - name: Installer
+        run: |
+          $version = python native/packaging/version.py
+          python native/packaging/licenses.py "$env:RUNNER_TEMP\licenses" x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'licence collection failed' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DVersion=$version" "/DBinary=$PWD\native\target\release\grit-app.exe" `
+            "/DLicenses=$env:RUNNER_TEMP\licenses" "/DOutDir=$PWD\dist" native\packaging\windows\grit.iss
+          if ($LASTEXITCODE) { throw 'iscc failed' }
+      - name: Sign the installer
+        run: native/packaging/windows/sign.ps1 (Get-Item dist\*.exe).FullName
+      - name: Smoke test the installer
+        run: |
+          $dir = "$env:RUNNER_TEMP\installed"
+          $setup = Start-Process (Get-Item dist\*.exe).FullName -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$dir"
+          if ($setup.ExitCode) { throw "setup exited $($setup.ExitCode)" }
+          $app = Start-Process "$dir\GRIT.exe" -Wait -PassThru `
+            -ArgumentList '--render', 'testcard', "$env:RUNNER_TEMP\smoke.png"
+          if ($app.ExitCode) { throw "GRIT exited $($app.ExitCode)" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\smoke.png")) { throw 'no render' }
+          if (-not (Test-Path "$dir\licenses\THIRD-PARTY.md")) { throw 'no licences' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grit-windows-installer
+          path: dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both architectures
+        run: |
+          rustup update stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          export GRIT_VERSION=$(python3 native/packaging/version.py)
+          cd native
+          cargo build --release --locked -p grit-app --target aarch64-apple-darwin
+          cargo build --release --locked -p grit-app --target x86_64-apple-darwin
+          lipo -create -output "$RUNNER_TEMP/grit-app" \
+            target/aarch64-apple-darwin/release/grit-app target/x86_64-apple-darwin/release/grit-app
+      - name: Bundle, sign and notarise
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          MACOS_SIGNING_IDENTITY: ${{ github.event_name != 'pull_request' && secrets.MACOS_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.APPLE_APP_PASSWORD || '' }}
+        run: |
+          version=$(python3 native/packaging/version.py)
+          python3 native/packaging/licenses.py "$RUNNER_TEMP/licenses" aarch64-apple-darwin x86_64-apple-darwin
+          bash native/packaging/macos/bundle.sh "$RUNNER_TEMP/grit-app" "$RUNNER_TEMP/licenses" "$version" dist
+      - name: Smoke test the disk image
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/mnt" -nobrowse -readonly
+          "$RUNNER_TEMP/mnt/GRIT.app/Contents/MacOS/grit-app" --render testcard "$RUNNER_TEMP/smoke.png"
+          test -s "$RUNNER_TEMP/smoke.png"
+          hdiutil detach "$RUNNER_TEMP/mnt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grit-macos-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # Attaches the installers to the release for a version tag, with a signed
+  # checksum list that the app's updater requires.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: grit-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums and signature
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          cd dist
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          public=$(tr -d '[:space:]' < ../native/crates/grit-update/release-key.pub)
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            if [ -n "$public" ]; then echo "release-key.pub is set but UPDATE_SIGNING_KEY is missing"; exit 1; fi
+            echo "::warning::no UPDATE_SIGNING_KEY: the app will announce this release but not download it"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/update.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key")
+          # refuse to publish a signature the shipped app would reject
+          derived=$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64)
+          if [ "$derived" != "$public" ]; then echo "UPDATE_SIGNING_KEY does not match release-key.pub"; exit 1; fi
+          openssl pkeyutl -sign -rawin -inkey "$key" -in SHA256SUMS -out SHA256SUMS.sig
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

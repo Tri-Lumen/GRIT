@@ -185,6 +185,17 @@ written to browser storage.
 | `esc` | Close dialog / leave focus mode |
 | `⌘V` / `Ctrl+V` | Paste image from clipboard |
 
+## License
+
+[AGPL-3.0-or-later](LICENSE). You may use, modify and sell GRIT, but if you
+distribute a changed version, or offer it to others over a network, you must
+publish its source under the same licence. Pictures you make with it are yours.
+
+The embedded fonts, the machine-learning models and third-party libraries keep
+their own licences. The OpenFX plugin has an
+[extra permission](native/crates/grit-ofx/LICENSE-EXCEPTION.md) to be loaded by
+editing software.
+
 ## Development
 
 Tests live in [`tools/`](tools/) — a zero-dependency node harness for the pixel

@@ -1,0 +1,15 @@
+[package]
+name = "grit-ofx"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+description = "GRIT dithering as an OpenFX image effect plug-in"
+
+[lib]
+# cdylib is the plug-in; rlib lets `cargo test` build and unit-test it
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+grit-core = { path = "../grit-core" }
+grit-types = { path = "../grit-types" }

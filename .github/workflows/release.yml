@@ -46,6 +46,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
+          prerelease: ${{ contains(steps.ver.outputs.tag, '-') }}
           name: GRIT ${{ steps.ver.outputs.tag }}
           files: grit.html
           generate_release_notes: true

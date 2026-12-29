@@ -1,0 +1,14 @@
+[package]
+name = "grit-fx"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+grit-types = { path = "../grit-types" }
+rayon = "1.12.0"
+
+[dev-dependencies]
+png = "0.18.1"

@@ -1,0 +1,318 @@
+algo ed:fs|72|44|algo=ed:fs;cols=72;colormode=mono;mode=dither||
+algo colour ed:fs|72|44|algo=ed:fs;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:fs|72|44|algo=ed:fs;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:ffs|72|44|algo=ed:ffs;cols=72;colormode=mono;mode=dither||
+algo colour ed:ffs|72|44|algo=ed:ffs;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:ffs|72|44|algo=ed:ffs;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:jjn|72|44|algo=ed:jjn;cols=72;colormode=mono;mode=dither||
+algo colour ed:jjn|72|44|algo=ed:jjn;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:jjn|72|44|algo=ed:jjn;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:stucki|72|44|algo=ed:stucki;cols=72;colormode=mono;mode=dither||
+algo colour ed:stucki|72|44|algo=ed:stucki;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:stucki|72|44|algo=ed:stucki;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:atkinson|72|44|algo=ed:atkinson;cols=72;colormode=mono;mode=dither||
+algo colour ed:atkinson|72|44|algo=ed:atkinson;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:atkinson|72|44|algo=ed:atkinson;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:burkes|72|44|algo=ed:burkes;cols=72;colormode=mono;mode=dither||
+algo colour ed:burkes|72|44|algo=ed:burkes;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:burkes|72|44|algo=ed:burkes;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:sierra3|72|44|algo=ed:sierra3;cols=72;colormode=mono;mode=dither||
+algo colour ed:sierra3|72|44|algo=ed:sierra3;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:sierra3|72|44|algo=ed:sierra3;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:sierra2|72|44|algo=ed:sierra2;cols=72;colormode=mono;mode=dither||
+algo colour ed:sierra2|72|44|algo=ed:sierra2;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:sierra2|72|44|algo=ed:sierra2;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:sierraL|72|44|algo=ed:sierraL;cols=72;colormode=mono;mode=dither||
+algo colour ed:sierraL|72|44|algo=ed:sierraL;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:sierraL|72|44|algo=ed:sierraL;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:stevenson|72|44|algo=ed:stevenson;cols=72;colormode=mono;mode=dither||
+algo colour ed:stevenson|72|44|algo=ed:stevenson;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:stevenson|72|44|algo=ed:stevenson;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:fan|72|44|algo=ed:fan;cols=72;colormode=mono;mode=dither||
+algo colour ed:fan|72|44|algo=ed:fan;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:fan|72|44|algo=ed:fan;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:shiaufan|72|44|algo=ed:shiaufan;cols=72;colormode=mono;mode=dither||
+algo colour ed:shiaufan|72|44|algo=ed:shiaufan;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:shiaufan|72|44|algo=ed:shiaufan;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:shiaufan2|72|44|algo=ed:shiaufan2;cols=72;colormode=mono;mode=dither||
+algo colour ed:shiaufan2|72|44|algo=ed:shiaufan2;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:shiaufan2|72|44|algo=ed:shiaufan2;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:atkinson6|72|44|algo=ed:atkinson6;cols=72;colormode=mono;mode=dither||
+algo colour ed:atkinson6|72|44|algo=ed:atkinson6;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:atkinson6|72|44|algo=ed:atkinson6;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:burkeslite|72|44|algo=ed:burkeslite;cols=72;colormode=mono;mode=dither||
+algo colour ed:burkeslite|72|44|algo=ed:burkeslite;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:burkeslite|72|44|algo=ed:burkeslite;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:pigeon|72|44|algo=ed:pigeon;cols=72;colormode=mono;mode=dither||
+algo colour ed:pigeon|72|44|algo=ed:pigeon;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:pigeon|72|44|algo=ed:pigeon;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:riemersma|72|44|algo=ed:riemersma;cols=72;colormode=mono;mode=dither||
+algo colour ed:riemersma|72|44|algo=ed:riemersma;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:riemersma|72|44|algo=ed:riemersma;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:smear|72|44|algo=ed:smear;cols=72;colormode=mono;mode=dither||
+algo colour ed:smear|72|44|algo=ed:smear;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:smear|72|44|algo=ed:smear;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:fall|72|44|algo=ed:fall;cols=72;colormode=mono;mode=dither||
+algo colour ed:fall|72|44|algo=ed:fall;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:fall|72|44|algo=ed:fall;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:diagdrift|72|44|algo=ed:diagdrift;cols=72;colormode=mono;mode=dither||
+algo colour ed:diagdrift|72|44|algo=ed:diagdrift;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:diagdrift|72|44|algo=ed:diagdrift;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:updown|72|44|algo=ed:updown;cols=72;colormode=mono;mode=dither||
+algo colour ed:updown|72|44|algo=ed:updown;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:updown|72|44|algo=ed:updown;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ed:split|72|44|algo=ed:split;cols=72;colormode=mono;mode=dither||
+algo colour ed:split|72|44|algo=ed:split;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ed:split|72|44|algo=ed:split;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:bayer2|72|44|algo=ord:bayer2;cols=72;colormode=mono;mode=dither||
+algo colour ord:bayer2|72|44|algo=ord:bayer2;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:bayer2|72|44|algo=ord:bayer2;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:bayer4|72|44|algo=ord:bayer4;cols=72;colormode=mono;mode=dither||
+algo colour ord:bayer4|72|44|algo=ord:bayer4;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:bayer4|72|44|algo=ord:bayer4;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:bayer8|72|44|algo=ord:bayer8;cols=72;colormode=mono;mode=dither||
+algo colour ord:bayer8|72|44|algo=ord:bayer8;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:bayer8|72|44|algo=ord:bayer8;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:bayer16|72|44|algo=ord:bayer16;cols=72;colormode=mono;mode=dither||
+algo colour ord:bayer16|72|44|algo=ord:bayer16;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:bayer16|72|44|algo=ord:bayer16;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:bayer32|72|44|algo=ord:bayer32;cols=72;colormode=mono;mode=dither||
+algo colour ord:bayer32|72|44|algo=ord:bayer32;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:bayer32|72|44|algo=ord:bayer32;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:cluster4|72|44|algo=ord:cluster4;cols=72;colormode=mono;mode=dither||
+algo colour ord:cluster4|72|44|algo=ord:cluster4;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:cluster4|72|44|algo=ord:cluster4;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:cluster6|72|44|algo=ord:cluster6;cols=72;colormode=mono;mode=dither||
+algo colour ord:cluster6|72|44|algo=ord:cluster6;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:cluster6|72|44|algo=ord:cluster6;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:cluster16|72|44|algo=ord:cluster16;cols=72;colormode=mono;mode=dither||
+algo colour ord:cluster16|72|44|algo=ord:cluster16;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:cluster16|72|44|algo=ord:cluster16;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:halftone8|72|44|algo=ord:halftone8;cols=72;colormode=mono;mode=dither||
+algo colour ord:halftone8|72|44|algo=ord:halftone8;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:halftone8|72|44|algo=ord:halftone8;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:spiral8|72|44|algo=ord:spiral8;cols=72;colormode=mono;mode=dither||
+algo colour ord:spiral8|72|44|algo=ord:spiral8;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:spiral8|72|44|algo=ord:spiral8;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:cross8|72|44|algo=ord:cross8;cols=72;colormode=mono;mode=dither||
+algo colour ord:cross8|72|44|algo=ord:cross8;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:cross8|72|44|algo=ord:cross8;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:mezzo|72|44|algo=ord:mezzo;cols=72;colormode=mono;mode=dither||
+algo colour ord:mezzo|72|44|algo=ord:mezzo;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:mezzo|72|44|algo=ord:mezzo;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:magic3|72|44|algo=ord:magic3;cols=72;colormode=mono;mode=dither||
+algo colour ord:magic3|72|44|algo=ord:magic3;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:magic3|72|44|algo=ord:magic3;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:hline|72|44|algo=ord:hline;cols=72;colormode=mono;mode=dither||
+algo colour ord:hline|72|44|algo=ord:hline;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:hline|72|44|algo=ord:hline;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:vline|72|44|algo=ord:vline;cols=72;colormode=mono;mode=dither||
+algo colour ord:vline|72|44|algo=ord:vline;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:vline|72|44|algo=ord:vline;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:diag|72|44|algo=ord:diag;cols=72;colormode=mono;mode=dither||
+algo colour ord:diag|72|44|algo=ord:diag;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:diag|72|44|algo=ord:diag;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:check|72|44|algo=ord:check;cols=72;colormode=mono;mode=dither||
+algo colour ord:check|72|44|algo=ord:check;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:check|72|44|algo=ord:check;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:screen|72|44|algo=ord:screen;cols=72;colormode=mono;mode=dither||
+algo colour ord:screen|72|44|algo=ord:screen;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:screen|72|44|algo=ord:screen;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:ign|72|44|algo=ord:ign;cols=72;colormode=mono;mode=dither||
+algo colour ord:ign|72|44|algo=ord:ign;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:ign|72|44|algo=ord:ign;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:blue16|72|44|algo=ord:blue16;cols=72;colormode=mono;mode=dither||
+algo colour ord:blue16|72|44|algo=ord:blue16;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:blue16|72|44|algo=ord:blue16;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:blue32|72|44|algo=ord:blue32;cols=72;colormode=mono;mode=dither||
+algo colour ord:blue32|72|44|algo=ord:blue32;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:blue32|72|44|algo=ord:blue32;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:blue|72|44|algo=ord:blue;cols=72;colormode=mono;mode=dither||
+algo colour ord:blue|72|44|algo=ord:blue;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:blue|72|44|algo=ord:blue;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:sine|72|44|algo=ord:sine;cols=72;colormode=mono;mode=dither||
+algo colour ord:sine|72|44|algo=ord:sine;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:sine|72|44|algo=ord:sine;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:rings|72|44|algo=ord:rings;cols=72;colormode=mono;mode=dither||
+algo colour ord:rings|72|44|algo=ord:rings;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:rings|72|44|algo=ord:rings;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:spiralmod|72|44|algo=ord:spiralmod;cols=72;colormode=mono;mode=dither||
+algo colour ord:spiralmod|72|44|algo=ord:spiralmod;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:spiralmod|72|44|algo=ord:spiralmod;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:plasma|72|44|algo=ord:plasma;cols=72;colormode=mono;mode=dither||
+algo colour ord:plasma|72|44|algo=ord:plasma;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:plasma|72|44|algo=ord:plasma;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:weave|72|44|algo=ord:weave;cols=72;colormode=mono;mode=dither||
+algo colour ord:weave|72|44|algo=ord:weave;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:weave|72|44|algo=ord:weave;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:moire|72|44|algo=ord:moire;cols=72;colormode=mono;mode=dither||
+algo colour ord:moire|72|44|algo=ord:moire;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:moire|72|44|algo=ord:moire;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:white|72|44|algo=ord:white;cols=72;colormode=mono;mode=dither||
+algo colour ord:white|72|44|algo=ord:white;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:white|72|44|algo=ord:white;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+algo ord:none|72|44|algo=ord:none;cols=72;colormode=mono;mode=dither||
+algo colour ord:none|72|44|algo=ord:none;palette=sweetie;strength=85;spread=1.37;bias=-9;serp=false;cols=72;colormode=color;mode=dither||
+algo perceptual ord:none|72|44|algo=ord:none;palette=pico8;dist=perceptual;bias=7;cols=72;colormode=color;mode=dither||
+palette duo|72|44|palette=duo;cols=72;colormode=color;mode=dither||
+palette depth duo|72|44|palette=duo;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette gray|72|44|palette=gray;cols=72;colormode=color;mode=dither||
+palette depth gray|72|44|palette=gray;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette custom|72|44|palette=custom;cols=72;colormode=color;mode=dither||
+palette depth custom|72|44|palette=custom;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette gameboy|72|44|palette=gameboy;cols=72;colormode=color;mode=dither||
+palette depth gameboy|72|44|palette=gameboy;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette gbpocket|72|44|palette=gbpocket;cols=72;colormode=color;mode=dither||
+palette depth gbpocket|72|44|palette=gbpocket;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette cga|72|44|palette=cga;cols=72;colormode=color;mode=dither||
+palette depth cga|72|44|palette=cga;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette cga16|72|44|palette=cga16;cols=72;colormode=color;mode=dither||
+palette depth cga16|72|44|palette=cga16;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette win16|72|44|palette=win16;cols=72;colormode=color;mode=dither||
+palette depth win16|72|44|palette=win16;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette c64|72|44|palette=c64;cols=72;colormode=color;mode=dither||
+palette depth c64|72|44|palette=c64;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette spectrum|72|44|palette=spectrum;cols=72;colormode=color;mode=dither||
+palette depth spectrum|72|44|palette=spectrum;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette msx|72|44|palette=msx;cols=72;colormode=color;mode=dither||
+palette depth msx|72|44|palette=msx;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette apple2|72|44|palette=apple2;cols=72;colormode=color;mode=dither||
+palette depth apple2|72|44|palette=apple2;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette teletext|72|44|palette=teletext;cols=72;colormode=color;mode=dither||
+palette depth teletext|72|44|palette=teletext;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette pico8|72|44|palette=pico8;cols=72;colormode=color;mode=dither||
+palette depth pico8|72|44|palette=pico8;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette nes|72|44|palette=nes;cols=72;colormode=color;mode=dither||
+palette depth nes|72|44|palette=nes;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette vboy|72|44|palette=vboy;cols=72;colormode=color;mode=dither||
+palette depth vboy|72|44|palette=vboy;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette nokia|72|44|palette=nokia;cols=72;colormode=color;mode=dither||
+palette depth nokia|72|44|palette=nokia;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette mac1bit|72|44|palette=mac1bit;cols=72;colormode=color;mode=dither||
+palette depth mac1bit|72|44|palette=mac1bit;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette obradinn|72|44|palette=obradinn;cols=72;colormode=color;mode=dither||
+palette depth obradinn|72|44|palette=obradinn;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette amber|72|44|palette=amber;cols=72;colormode=color;mode=dither||
+palette depth amber|72|44|palette=amber;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette green|72|44|palette=green;cols=72;colormode=color;mode=dither||
+palette depth green|72|44|palette=green;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette vapor|72|44|palette=vapor;cols=72;colormode=color;mode=dither||
+palette depth vapor|72|44|palette=vapor;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette cyber|72|44|palette=cyber;cols=72;colormode=color;mode=dither||
+palette depth cyber|72|44|palette=cyber;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette ice|72|44|palette=ice;cols=72;colormode=color;mode=dither||
+palette depth ice|72|44|palette=ice;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette rust|72|44|palette=rust;cols=72;colormode=color;mode=dither||
+palette depth rust|72|44|palette=rust;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette paper|72|44|palette=paper;cols=72;colormode=color;mode=dither||
+palette depth paper|72|44|palette=paper;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette riso|72|44|palette=riso;cols=72;colormode=color;mode=dither||
+palette depth riso|72|44|palette=riso;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette risofluo|72|44|palette=risofluo;cols=72;colormode=color;mode=dither||
+palette depth risofluo|72|44|palette=risofluo;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette cmykpal|72|44|palette=cmykpal;cols=72;colormode=color;mode=dither||
+palette depth cmykpal|72|44|palette=cmykpal;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette duoblor|72|44|palette=duoblor;cols=72;colormode=color;mode=dither||
+palette depth duoblor|72|44|palette=duoblor;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette duopkteal|72|44|palette=duopkteal;cols=72;colormode=color;mode=dither||
+palette depth duopkteal|72|44|palette=duopkteal;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette cyanotype|72|44|palette=cyanotype;cols=72;colormode=color;mode=dither||
+palette depth cyanotype|72|44|palette=cyanotype;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette sepia|72|44|palette=sepia;cols=72;colormode=color;mode=dither||
+palette depth sepia|72|44|palette=sepia;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette selenium|72|44|palette=selenium;cols=72;colormode=color;mode=dither||
+palette depth selenium|72|44|palette=selenium;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette platinum|72|44|palette=platinum;cols=72;colormode=color;mode=dither||
+palette depth platinum|72|44|palette=platinum;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette warmgray|72|44|palette=warmgray;cols=72;colormode=color;mode=dither||
+palette depth warmgray|72|44|palette=warmgray;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette coolgray|72|44|palette=coolgray;cols=72;colormode=color;mode=dither||
+palette depth coolgray|72|44|palette=coolgray;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette sweetie|72|44|palette=sweetie;cols=72;colormode=color;mode=dither||
+palette depth sweetie|72|44|palette=sweetie;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+palette solar|72|44|palette=solar;cols=72;colormode=color;mode=dither||
+palette depth solar|72|44|palette=solar;depth=5;rampcurve=film;algo=ord:bayer4;cols=72;colormode=color;mode=dither||
+curve duo linear|72|44|levels=7;rampcurve=linear;c0=#203060;c1=#fff0c0;cols=72;colormode=color;mode=dither||
+curve gray linear|72|44|palette=gray;levels=6;rampcurve=linear;cols=72;colormode=mono;mode=dither||
+curve depth linear|72|44|palette=c64;depth=24;rampcurve=linear;cols=72;colormode=color;mode=dither||
+curve luma linear|72|44|palette=vapor;depth=3;rampcurve=linear;palmap=luma;cols=72;colormode=color;mode=dither||
+curve duo gamma|72|44|levels=7;rampcurve=gamma;c0=#203060;c1=#fff0c0;cols=72;colormode=color;mode=dither||
+curve gray gamma|72|44|palette=gray;levels=6;rampcurve=gamma;cols=72;colormode=mono;mode=dither||
+curve depth gamma|72|44|palette=c64;depth=24;rampcurve=gamma;cols=72;colormode=color;mode=dither||
+curve luma gamma|72|44|palette=vapor;depth=3;rampcurve=gamma;palmap=luma;cols=72;colormode=color;mode=dither||
+curve duo scurve|72|44|levels=7;rampcurve=scurve;c0=#203060;c1=#fff0c0;cols=72;colormode=color;mode=dither||
+curve gray scurve|72|44|palette=gray;levels=6;rampcurve=scurve;cols=72;colormode=mono;mode=dither||
+curve depth scurve|72|44|palette=c64;depth=24;rampcurve=scurve;cols=72;colormode=color;mode=dither||
+curve luma scurve|72|44|palette=vapor;depth=3;rampcurve=scurve;palmap=luma;cols=72;colormode=color;mode=dither||
+curve duo film|72|44|levels=7;rampcurve=film;c0=#203060;c1=#fff0c0;cols=72;colormode=color;mode=dither||
+curve gray film|72|44|palette=gray;levels=6;rampcurve=film;cols=72;colormode=mono;mode=dither||
+curve depth film|72|44|palette=c64;depth=24;rampcurve=film;cols=72;colormode=color;mode=dither||
+curve luma film|72|44|palette=vapor;depth=3;rampcurve=film;palmap=luma;cols=72;colormode=color;mode=dither||
+luma fs|72|44|palette=sweetie;palmap=luma;cols=72;colormode=color;mode=dither||
+luma bayer|72|44|palette=gameboy;palmap=luma;algo=ord:bayer8;cols=72;colormode=color;mode=dither||
+extracted given|72|44|palette=custom;cols=72;colormode=color;mode=dither||10,20,30 200,30,40 30,200,90 250,250,240
+halftone round|72|44|algo=ord:screen;htshape=round;htangle=22;htfreq=7;htink=105;htgain=-35;cols=72;colormode=mono;mode=dither||
+halftone square|72|44|algo=ord:screen;htshape=square;htangle=22;htfreq=7;htink=105;htgain=-35;cols=72;colormode=mono;mode=dither||
+halftone diamond|72|44|algo=ord:screen;htshape=diamond;htangle=22;htfreq=7;htink=105;htgain=40;cols=72;colormode=mono;mode=dither||
+halftone ellipse|72|44|algo=ord:screen;htshape=ellipse;htangle=22;htfreq=7;htink=105;htgain=40;cols=72;colormode=mono;mode=dither||
+halftone line|72|44|algo=ord:screen;htshape=line;htangle=22;htfreq=7;htink=105;htgain=-35;cols=72;colormode=mono;mode=dither||
+halftone cross|72|44|algo=ord:screen;htshape=cross;htangle=22;htfreq=7;htink=105;htgain=40;cols=72;colormode=mono;mode=dither||
+cmyk|72|44|algo=ord:screen;cmyk=true;cols=72;colormode=color;mode=dither||
+cmyk params|72|44|algo=ord:screen;cmyk=true;htangle=80;ucr=30;spread=1.6;htshape=diamond;cols=72;colormode=color;mode=dither||
+adjust bright|72|44|bright=18;cols=72;colormode=color;mode=dither||
+adjust contrast|72|44|contrast=37;cols=72;colormode=color;mode=dither||
+adjust gamma|72|44|gamma=1.73;cols=72;colormode=color;mode=dither||
+adjust sat|72|44|sat=155;cols=72;colormode=color;mode=dither||
+adjust noise|72|44|noise=33;cols=72;colormode=color;mode=dither||
+adjust invert|72|44|invert=true;cols=72;colormode=color;mode=dither||
+adjust fxseed|72|44|fxseed=421;cols=72;colormode=color;mode=dither||
+adjust negative|72|44|bright=-23;contrast=-41;gamma=0.45;sat=20;cols=72;colormode=color;mode=dither||
+adjust contrast max|72|44|contrast=100;cols=72;colormode=color;mode=dither||
+adjust all|72|44|bright=18;contrast=37;gamma=1.73;sat=155;noise=33;invert=true;fxseed=421;cols=72;colormode=color;mode=dither||
+adjust mono all|72|44|bright=18;contrast=37;gamma=1.73;sat=155;noise=33;invert=true;fxseed=421;cols=72;colormode=mono;mode=dither||
+effect blur 1|72|44|fxblur=1;cols=72;colormode=color;mode=image||
+effect blur 4|72|44|fxblur=4;cols=72;colormode=color;mode=image||
+effect sharp 37|72|44|fxsharp=37;cols=72;colormode=color;mode=image||
+effect sharp 100|72|44|fxsharp=100;cols=72;colormode=color;mode=image||
+effect edge 45|72|44|fxedge=45;cols=72;colormode=color;mode=image||
+effect edge 100|72|44|fxedge=100;cols=72;colormode=color;mode=image||
+effect post 3|72|44|fxpost=3;cols=72;colormode=color;mode=image||
+effect post 7|72|44|fxpost=7;cols=72;colormode=color;mode=image||
+effect bloom 55|72|44|fxbloom=55;cols=72;colormode=color;mode=image||
+effect bloom 100|72|44|fxbloom=100;cols=72;colormode=color;mode=image||
+effect chroma 40|72|44|fxchroma=40;cols=72;colormode=color;mode=image||
+effect chroma 100|72|44|fxchroma=100;cols=72;colormode=color;mode=image||
+effect jpeg 35|72|44|fxjpeg=35;cols=72;colormode=color;mode=image||
+effect jpeg 100|72|44|fxjpeg=100;cols=72;colormode=color;mode=image||
+effect wave 30|72|44|fxwave=30;cols=72;colormode=color;mode=image||
+effect wave 100|72|44|fxwave=100;cols=72;colormode=color;mode=image||
+effect sort 40|72|44|fxsort=40;cols=72;colormode=color;mode=image||
+effect sort 100|72|44|fxsort=100;cols=72;colormode=color;mode=image||
+effect slice 45|72|44|fxslice=45;cols=72;colormode=color;mode=image||
+effect slice 100|72|44|fxslice=100;cols=72;colormode=color;mode=image||
+effect scan 33|72|44|fxscan=33;cols=72;colormode=color;mode=image||
+effect scan 100|72|44|fxscan=100;cols=72;colormode=color;mode=image||
+effect vig 50|72|44|fxvig=50;cols=72;colormode=color;mode=image||
+effect vig 100|72|44|fxvig=100;cols=72;colormode=color;mode=image||
+effects all|72|44|fxblur=1;fxsharp=37;fxedge=45;fxpost=3;fxbloom=55;fxchroma=40;fxjpeg=35;fxwave=30;fxsort=40;fxslice=45;fxscan=33;fxvig=50;cols=72;colormode=color;mode=image||
+effects reversed|72|44|fxblur=1;fxsharp=37;fxedge=45;fxpost=3;fxbloom=55;fxchroma=40;fxjpeg=35;fxwave=30;fxsort=40;fxslice=45;fxscan=33;fxvig=50;fxorder=vig,scan,slice,sort,wave,jpeg,chroma,bloom,post,edge,sharp,blur;cols=72;colormode=color;mode=image||
+effects partial order|72|44|fxblur=1;fxsharp=37;fxedge=45;fxpost=3;fxbloom=55;fxchroma=40;fxjpeg=35;fxwave=30;fxsort=40;fxslice=45;fxscan=33;fxvig=50;fxorder=vig,sort,bogus;cols=72;colormode=color;mode=image||
+effects with dither|72|44|fxblur=1;fxsharp=37;fxedge=45;fxpost=3;fxbloom=55;fxchroma=40;fxjpeg=35;fxwave=30;fxsort=40;fxslice=45;fxscan=33;fxvig=50;algo=ed:stucki;palette=cga16;noise=20;cols=72;colormode=color;mode=dither||
+temporal noise ord:bayer8|72|44|tvar=noise;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal noise ed:fs|72|44|tvar=noise;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal drift ord:bayer8|72|44|tvar=drift;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal drift ed:fs|72|44|tvar=drift;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal roll ord:bayer8|72|44|tvar=roll;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal roll ed:fs|72|44|tvar=roll;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal diag ord:bayer8|72|44|tvar=diag;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal diag ed:fs|72|44|tvar=diag;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal spin ord:bayer8|72|44|tvar=spin;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal spin ed:fs|72|44|tvar=spin;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal jitter ord:bayer8|72|44|tvar=jitter;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal jitter ed:fs|72|44|tvar=jitter;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal pulse ord:bayer8|72|44|tvar=pulse;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal pulse ed:fs|72|44|tvar=pulse;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal flicker ord:bayer8|72|44|tvar=flicker;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal flicker ed:fs|72|44|tvar=flicker;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal sweep ord:bayer8|72|44|tvar=sweep;tvamt=65;algo=ord:bayer8;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|
+temporal sweep ed:fs|72|44|tvar=sweep;tvamt=65;algo=ed:fs;noise=15;fxslice=20;cols=72;colormode=mono;mode=dither|13|

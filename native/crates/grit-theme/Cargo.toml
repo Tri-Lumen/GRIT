@@ -1,0 +1,8 @@
+[package]
+name = "grit-theme"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[dependencies]

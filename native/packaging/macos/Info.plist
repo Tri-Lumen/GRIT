@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>GRIT</string>
+    <key>CFBundleDisplayName</key><string>GRIT</string>
+    <key>CFBundleIdentifier</key><string>io.github.grit.app</string>
+    <key>CFBundleExecutable</key><string>grit-app</string>
+    <key>CFBundleIconFile</key><string>grit</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>@NUMERIC@</string>
+    <key>CFBundleVersion</key><string>@NUMERIC@</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <!-- Apps opened from Finder get a bare PATH, which would hide a Homebrew
+         or MacPorts ffmpeg from the app. -->
+    <key>LSEnvironment</key>
+    <dict>
+        <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+</dict>
+</plist>

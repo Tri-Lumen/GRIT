@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/Tri-Lumen/GRIT"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
+# the ML runtime is unusably slow unoptimised
+[profile.dev.package."*"]
+opt-level = 3
