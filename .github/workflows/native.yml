@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# macOS runners often stall on HTTP/2 downloads from crates.io
+env:
+  CARGO_HTTP_MULTIPLEXING: 'false'
+  CARGO_HTTP_TIMEOUT: '120'
+  CARGO_NET_RETRY: '10'
+
 jobs:
   build:
     strategy:
